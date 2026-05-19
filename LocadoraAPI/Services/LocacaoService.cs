@@ -1,0 +1,162 @@
+using LocadoraAPI.Data;
+using LocadoraAPI.DTOs.Locacao;
+using LocadoraAPI.Models;
+using LocadoraAPI.Models.Enums;
+using LocadoraAPI.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace LocadoraAPI.Services;
+
+public class LocacaoService : ILocacaoService
+{
+    private readonly AppDbContext _context;
+
+    public LocacaoService(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<List<LocacaoResponseDto>> ListarAsync()
+    {
+        return await _context.Locacoes
+            .Include(l => l.Veiculo)
+            .Include(l => l.Usuario)
+            .Select(l => ToDto(l))
+            .ToListAsync();
+    }
+
+    public async Task<LocacaoResponseDto?> BuscarPorIdAsync(int id)
+    {
+        var locacao = await _context.Locacoes
+            .Include(l => l.Veiculo)
+            .Include(l => l.Usuario)
+            .FirstOrDefaultAsync(l => l.Id == id);
+
+        return locacao is null ? null : ToDto(locacao);
+    }
+
+    public async Task<LocacaoResponseDto> CriarAsync(CreateLocacaoDto dto, int usuarioId)
+    {
+        var veiculo = await _context.Veiculos.FindAsync(dto.VeiculoId)
+            ?? throw new InvalidOperationException("Veículo não encontrado.");
+
+        if (veiculo.Status != StatusVeiculo.Disponivel)
+            throw new InvalidOperationException(
+                $"Veículo indisponível. Status atual: {veiculo.Status}.");
+
+        veiculo.Status = StatusVeiculo.Alugado;
+
+        var locacao = new Locacao
+        {
+            VeiculoId = dto.VeiculoId,
+            UsuarioId = usuarioId,
+            NomeCliente = dto.NomeCliente,
+            CpfCliente = dto.CpfCliente.Replace(".", "").Replace("-", ""),
+            DataInicio = dto.DataInicio,
+            DataDevolucaoPrevista = dto.DataDevolucaoPrevista,
+            Status = StatusLocacao.EmAndamento
+        };
+
+        _context.Locacoes.Add(locacao);
+        await _context.SaveChangesAsync();
+
+        await _context.Entry(locacao).Reference(l => l.Veiculo).LoadAsync();
+        await _context.Entry(locacao).Reference(l => l.Usuario).LoadAsync();
+
+        return ToDto(locacao);
+    }
+
+    public async Task<LocacaoResponseDto?> ConcluirAsync(int id)
+    {
+        var locacao = await _context.Locacoes
+            .Include(l => l.Veiculo)
+            .Include(l => l.Usuario)
+            .FirstOrDefaultAsync(l => l.Id == id);
+
+        if (locacao is null) return null;
+
+        if (locacao.Status != StatusLocacao.EmAndamento)
+            throw new InvalidOperationException(
+                "Apenas locações em andamento podem ser concluídas.");
+
+        locacao.Status = StatusLocacao.Concluida;
+        locacao.DataDevolucaoReal = DateTime.UtcNow;
+        locacao.Veiculo.Status = StatusVeiculo.Disponivel;
+
+        await _context.SaveChangesAsync();
+        return ToDto(locacao);
+    }
+
+    public async Task<LocacaoResponseDto?> EnviarManutencaoAsync(int id)
+    {
+        var locacao = await _context.Locacoes
+            .Include(l => l.Veiculo)
+            .Include(l => l.Usuario)
+            .FirstOrDefaultAsync(l => l.Id == id);
+
+        if (locacao is null) return null;
+
+        if (locacao.Status != StatusLocacao.EmAndamento)
+            throw new InvalidOperationException(
+                "Apenas locações em andamento podem ser enviadas para manutenção.");
+
+        locacao.Status = StatusLocacao.Manutencao;
+        locacao.DataDevolucaoReal = DateTime.UtcNow;
+        locacao.Veiculo.Status = StatusVeiculo.Manutencao;
+
+        await _context.SaveChangesAsync();
+        return ToDto(locacao);
+    }
+
+    public async Task<LocacaoResponseDto?> CancelarAsync(int id)
+    {
+        var locacao = await _context.Locacoes
+            .Include(l => l.Veiculo)
+            .Include(l => l.Usuario)
+            .FirstOrDefaultAsync(l => l.Id == id);
+
+        if (locacao is null) return null;
+
+        if (locacao.Status != StatusLocacao.Pendente)
+            throw new InvalidOperationException(
+                "Apenas locações pendentes podem ser canceladas.");
+
+        locacao.Status = StatusLocacao.Cancelada;
+        locacao.Veiculo.Status = StatusVeiculo.Disponivel;
+
+        await _context.SaveChangesAsync();
+        return ToDto(locacao);
+    }
+
+    public async Task<bool> ExcluirAsync(int id)
+    {
+        var locacao = await _context.Locacoes
+            .Include(l => l.Veiculo)
+            .FirstOrDefaultAsync(l => l.Id == id);
+
+        if (locacao is null) return false;
+
+        if (locacao.Status == StatusLocacao.EmAndamento)
+            throw new InvalidOperationException(
+                "Não é possível excluir uma locação em andamento.");
+
+        _context.Locacoes.Remove(locacao);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    private static LocacaoResponseDto ToDto(Locacao l) => new()
+    {
+        Id = l.Id,
+        NomeCliente = l.NomeCliente,
+        CpfCliente = l.CpfCliente,
+        Veiculo = $"{l.Veiculo.Marca} {l.Veiculo.Modelo}",
+        PlacaVeiculo = l.Veiculo.Placa,
+        RegistradoPor = l.Usuario.Nome,
+        DataInicio = l.DataInicio,
+        DataDevolucaoPrevista = l.DataDevolucaoPrevista,
+        DataDevolucaoReal = l.DataDevolucaoReal,
+        Status = l.Status.ToString(),
+        CriadoEm = l.CriadoEm
+    };
+}
