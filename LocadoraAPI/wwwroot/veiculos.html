@@ -1,3 +1,7 @@
+<!DOCTYPE GitHubNotion
+          Computadores na nuvem
+          Novo
+          veiculos.html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -106,13 +110,13 @@
 
         const badgeStatus = {
             Disponivel: '<span class="badge bg-success">Disponível</span>',
-            Alugado:    '<span class="badge bg-primary">Alugado</span>',
+            Alugado: '<span class="badge bg-primary">Alugado</span>',
             Manutencao: '<span class="badge bg-warning text-dark">Manutenção</span>'
         };
 
         async function carregarVeiculos(status = '') {
             const url = status ? `${API}/veiculos?status=${status}` : `${API}/veiculos`;
-            const res  = await fetch(url, { headers: getHeaders() });
+            const res = await fetch(url, { headers: getHeaders() });
             const data = await res.json();
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
@@ -122,26 +126,44 @@
                 return;
             }
 
-            tbody.innerHTML = data.map(v => `
-                <tr>
-                    <td><strong>${v.placa}</strong></td>
-                    <td>${v.modelo}</td>
-                    <td>${v.marca}</td>
-                    <td>${v.ano}</td>
-                    <td>${v.cor}</td>
-                    <td>${badgeStatus[v.status] || v.status}</td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-secondary me-1"
-                            onclick="abrirModalEditar(${v.id},'${v.placa}','${v.modelo}','${v.marca}',${v.ano},'${v.cor}')">
-                            Editar
-                        </button>
-                        ${isAdmin ? `
-                        <button class="btn btn-sm btn-outline-danger"
-                            onclick="excluirVeiculo(${v.id}, '${v.placa}')">
-                            Excluir
-                        </button>` : ''}
-                    </td>
-                </tr>`).join('');
+            tbody.innerHTML = data.map(v => {
+                let botoesManutencao = '';
+                if (v.status === 'Disponivel') {
+                    botoesManutencao = `
+                            <button class="btn btn-sm btn-outline-warning text-dark me-1"
+                                onclick="alterarManutencao(${v.id}, true)">
+                                Manutenção
+                            </button>`;
+                } else if (v.status === 'Manutencao') {
+                    botoesManutencao = `
+                            <button class="btn btn-sm btn-outline-success me-1"
+                                onclick="alterarManutencao(${v.id}, false)">
+                                Disponibilizar
+                            </button>`;
+                }
+
+                return `
+                    <tr>
+                        <td><strong>${v.placa}</strong></td>
+                        <td>${v.modelo}</td>
+                        <td>${v.marca}</td>
+                        <td>${v.ano}</td>
+                        <td>${v.cor}</td>
+                        <td>${badgeStatus[v.status] || v.status}</td>
+                        <td class="text-end">
+                            ${botoesManutencao}
+                            <button class="btn btn-sm btn-outline-secondary me-1"
+                                onclick="abrirModalEditar(${v.id},'${v.placa}','${v.modelo}','${v.marca}',${v.ano},'${v.cor}')">
+                                Editar
+                            </button>
+                            ${isAdmin ? `
+                            <button class="btn btn-sm btn-outline-danger"
+                                onclick="excluirVeiculo(${v.id}, '${v.placa}')">
+                                Excluir
+                            </button>` : ''}
+                        </td>
+                    </tr>`;
+            }).join('');
         }
 
         let filtroAtual = '';
@@ -156,7 +178,7 @@
         function abrirModalNovo() {
             document.getElementById('modalTitulo').textContent = 'Novo Veículo';
             document.getElementById('veiculoId').value = '';
-            ['placa','marca','modelo','cor'].forEach(id => document.getElementById(id).value = '');
+            ['placa', 'marca', 'modelo', 'cor'].forEach(id => document.getElementById(id).value = '');
             document.getElementById('ano').value = new Date().getFullYear();
             document.getElementById('placa').disabled = false;
             document.getElementById('alertaModal').classList.add('d-none');
@@ -164,24 +186,24 @@
 
         function abrirModalEditar(id, placa, modelo, marca, ano, cor) {
             document.getElementById('modalTitulo').textContent = 'Editar Veículo';
-            document.getElementById('veiculoId').value  = id;
-            document.getElementById('placa').value      = placa;
-            document.getElementById('placa').disabled   = true;
-            document.getElementById('modelo').value     = modelo;
-            document.getElementById('marca').value      = marca;
-            document.getElementById('ano').value        = ano;
-            document.getElementById('cor').value        = cor;
+            document.getElementById('veiculoId').value = id;
+            document.getElementById('placa').value = placa;
+            document.getElementById('placa').disabled = true;
+            document.getElementById('modelo').value = modelo;
+            document.getElementById('marca').value = marca;
+            document.getElementById('ano').value = ano;
+            document.getElementById('cor').value = cor;
             document.getElementById('alertaModal').classList.add('d-none');
             new bootstrap.Modal(document.getElementById('modalVeiculo')).show();
         }
 
         async function salvarVeiculo() {
-            const id     = document.getElementById('veiculoId').value;
-            const placa  = document.getElementById('placa').value.trim();
+            const id = document.getElementById('veiculoId').value;
+            const placa = document.getElementById('placa').value.trim();
             const modelo = document.getElementById('modelo').value.trim();
-            const marca  = document.getElementById('marca').value.trim();
-            const ano    = parseInt(document.getElementById('ano').value);
-            const cor    = document.getElementById('cor').value.trim();
+            const marca = document.getElementById('marca').value.trim();
+            const ano = parseInt(document.getElementById('ano').value);
+            const cor = document.getElementById('cor').value.trim();
             const alerta = document.getElementById('alertaModal');
 
             if (!modelo || !marca || !ano || !cor || (!id && !placa)) {
@@ -191,9 +213,9 @@
                 return;
             }
 
-            const url    = id ? `${API}/veiculos/${id}` : `${API}/veiculos`;
+            const url = id ? `${API}/veiculos/${id}` : `${API}/veiculos`;
             const method = id ? 'PUT' : 'POST';
-            const body   = id ? { modelo, marca, ano, cor } : { placa, modelo, marca, ano, cor };
+            const body = id ? { modelo, marca, ano, cor } : { placa, modelo, marca, ano, cor };
 
             const res = await fetch(url, {
                 method,
@@ -211,6 +233,27 @@
 
             bootstrap.Modal.getInstance(document.getElementById('modalVeiculo')).hide();
             carregarVeiculos(filtroAtual);
+        }
+
+        async function alterarManutencao(id, emManutencao) {
+            const acao = emManutencao ? 'enviar para manutenção' : 'disponibilizar';
+            if (!confirm(`Deseja realmente ${acao} este veículo?`)) return;
+
+            const endpoint = emManutencao ? 'manutencao' : 'disponivel';
+            const res = await fetch(`${API}/veiculos/${id}/${endpoint}`, {
+                method: 'PUT',
+                headers: getHeaders()
+            });
+
+            if (res.ok) {
+                carregarVeiculos(filtroAtual);
+            } else {
+                const data = await res.json();
+                const alerta = document.getElementById('alerta');
+                alerta.textContent = data.mensagem || 'Erro ao alterar status de manutenção.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+            }
         }
 
         async function excluirVeiculo(id, placa) {

@@ -99,17 +99,21 @@
 
         async function carregarDashboard() {
             const [resumo, hoje] = await Promise.all([
-                fetch(`${API}/dashboard`,       { headers: getHeaders() }).then(r => r.json()),
-                fetch(`${API}/dashboard/hoje`,  { headers: getHeaders() }).then(r => r.json())
+                fetch(`${API}/dashboard`, { headers: getHeaders() }).then(r => r.json()),
+                fetch(`${API}/dashboard/hoje`, { headers: getHeaders() }).then(r => r.json())
             ]);
 
-            document.getElementById('total').textContent       = resumo.totalVeiculos;
+            document.getElementById('total').textContent = resumo.totalVeiculos;
             document.getElementById('disponiveis').textContent = resumo.disponiveis;
-            document.getElementById('alugados').textContent    = resumo.alugados;
-            document.getElementById('manutencao').textContent  = resumo.emManutencao;
+            document.getElementById('alugados').textContent = resumo.alugados;
+            document.getElementById('manutencao').textContent = resumo.emManutencao;
 
-            document.getElementById('dataHoje').textContent       = new Date(hoje.data).toLocaleDateString('pt-BR');
-            document.getElementById('alugadosHoje').textContent   = hoje.alugadosHoje;
+            // Correção da data para evitar problemas de fuso horário (UTC vs Local)
+            const dataObj = new Date(hoje.data);
+            dataObj.setMinutes(dataObj.getMinutes() + dataObj.getTimezoneOffset());
+            document.getElementById('dataHoje').textContent = dataObj.toLocaleDateString('pt-BR');
+
+            document.getElementById('alugadosHoje').textContent = hoje.alugadosHoje;
             document.getElementById('devolvidosHoje').textContent = hoje.devolvidosHoje;
             document.getElementById('manutencaoHoje').textContent = hoje.manutencaoHoje;
             document.getElementById('canceladosHoje').textContent = hoje.canceladosHoje;
