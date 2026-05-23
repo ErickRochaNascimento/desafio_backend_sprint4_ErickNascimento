@@ -38,22 +38,28 @@ public class UsuarioController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Criar([FromBody] CreateUsuarioDto dto)
     {
-        var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");
+        try
+        {
+            var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");
 
-        if (cpfLimpo.Length != 11)
-            return BadRequest(new { mensagem = "CPF deve conter 11 dígitos." });
+            // Chamamos o serviço que agora valida o CPF real
+            var usuario = await _usuarioService.CriarAsync(dto);
 
-        var usuario = await _usuarioService.CriarAsync(dto);
-
-        return CreatedAtAction(
-            nameof(BuscarPorId),
-            new { id = usuario.Id },
-            new
-            {
-                usuario,
-                senhaInicial = cpfLimpo[..6],
-                aviso = "Informe a senha inicial ao funcionário. Ela deverá ser trocada no primeiro acesso."
-            });
+            return CreatedAtAction(
+                nameof(BuscarPorId),
+                new { id = usuario.Id },
+                new
+                {
+                    usuario,
+                    senhaInicial = cpfLimpo[..6],
+                    aviso = "Informe a senha inicial ao funcionário. Ela deverá ser trocada no primeiro acesso."
+                });
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Captura o erro de CPF inválido vindo do Service
+            return BadRequest(new { mensagem = ex.Message });
+        }
     }
 
     [HttpPut("{id}")]

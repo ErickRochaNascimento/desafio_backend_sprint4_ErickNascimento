@@ -9,12 +9,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// ESSA É A LINHA QUE ESTAVA FALTANDO:
+var builder = WebApplication.CreateBuilder(args);
 
+// ── 1. Banco de Dados ──────────────────────────────────────────
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
+// ── 2. Configuração JWT ─────────────────────────────────────────
 var jwtKey = builder.Configuration["Jwt:Key"]!;
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -35,8 +38,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// ── 3. Registro de Serviços (Injeção de Dependência) ───────────
 builder.Services.AddScoped<JwtHelper>();
-
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddScoped<IVeiculoService, VeiculoService>();
@@ -45,16 +48,11 @@ builder.Services.AddScoped<IDashboardService, DashboardService>();
 
 builder.Services.AddControllers();
 
+// ── 4. Swagger com Suporte a Token ──────────────────────────────
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo
-    {
-        Title = "Locadora API",
-        Version = "v1",
-        Description = "API para sistema de locação de veículos"
-    });
-
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Locadora API", Version = "v1" });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
@@ -62,49 +60,39 @@ builder.Services.AddSwaggerGen(c =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Description = "Informe: Bearer {seu_token}"
+        Description = "Digite 'Bearer ' seguido do token"
     });
-
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id   = "Bearer"
-                }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
             },
-            Array.Empty<string>()
+            new string[] {}
         }
-    });
-});
-
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("FrontendPolicy", policy =>
-    {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
     });
 });
 
 var app = builder.Build();
 
+// ── 5. Pipeline de Execução (Middlewares) ───────────────────────
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+// IMPORTANTE: Habilita o servidor a entregar os arquivos do frontend (HTML/JS)
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.UseSwagger();
-app.UseSwaggerUI();
 
-app.UseCors("FrontendPolicy");
-
+app.UseHttpsRedirection();
 app.UseAuthentication();
-
-app.UseMiddleware<PrimeiroAcessoMiddleware>();
-
 app.UseAuthorization();
+
+// Middleware de primeiro acesso (troca de senha obrigatória)
+app.UseMiddleware<PrimeiroAcessoMiddleware>();
 
 app.MapControllers();
 

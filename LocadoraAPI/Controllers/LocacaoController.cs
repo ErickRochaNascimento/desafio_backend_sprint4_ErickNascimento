@@ -44,6 +44,7 @@ public class LocacaoController : ControllerBase
             var usuarioId = int.Parse(
                 User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
+            // Chamamos o serviço que agora valida o CPF do locatário
             var locacao = await _locacaoService.CriarAsync(dto, usuarioId);
 
             return CreatedAtAction(nameof(BuscarPorId),
@@ -51,6 +52,7 @@ public class LocacaoController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
+            // Captura o erro de CPF inválido vindo do Service
             return BadRequest(new { mensagem = ex.Message });
         }
     }

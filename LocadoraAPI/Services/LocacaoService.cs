@@ -4,6 +4,7 @@ using LocadoraAPI.Models;
 using LocadoraAPI.Models.Enums;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LocadoraAPI.Helpers;
 
 namespace LocadoraAPI.Services;
 
@@ -43,6 +44,11 @@ public class LocacaoService : ILocacaoService
         if (veiculo.Status != StatusVeiculo.Disponivel)
             throw new InvalidOperationException(
                 $"Veículo indisponível. Status atual: {veiculo.Status}.");
+
+        if (!CpfHelper.Validar(dto.CpfCliente))
+        {
+            throw new InvalidOperationException("O CPF do locatário é inválido.");
+        }
 
         veiculo.Status = StatusVeiculo.Alugado;
 

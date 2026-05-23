@@ -4,6 +4,7 @@ using LocadoraAPI.Models;
 using LocadoraAPI.Models.Enums;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using LocadoraAPI.Helpers;
 
 namespace LocadoraAPI.Services;
 
@@ -32,13 +33,26 @@ public class UsuarioService : IUsuarioService
 
     public async Task<UsuarioResponseDto> CriarAsync(CreateUsuarioDto dto)
     {
-        // Senha inicial = 6 primeiros dígitos do CPF
-        var senhaInicial = dto.Cpf.Replace(".", "").Replace("-", "")[..6];
+        // LOG DE TESTE: Isso vai aparecer no seu terminal
+        Console.WriteLine($"--- VALIDANDO CPF: {dto.Cpf} ---");
+
+        // 1. Validação Real
+        if (!LocadoraAPI.Helpers.CpfHelper.Validar(dto.Cpf))
+        {
+            Console.WriteLine("--- RESULTADO: CPF INVÁLIDO! BLOQUEANDO... ---");
+            throw new InvalidOperationException("O CPF informado é inválido.");
+        }
+
+        Console.WriteLine("--- RESULTADO: CPF VÁLIDO! PROSSEGUINDO... ---");
+
+        // 2. Limpeza e Senha
+        var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");
+        var senhaInicial = cpfLimpo.Substring(0, 6);
 
         var usuario = new Usuario
         {
             Nome = dto.Nome,
-            Cpf = dto.Cpf.Replace(".", "").Replace("-", ""),
+            Cpf = cpfLimpo,
             Email = dto.Email,
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaInicial),
             Perfil = PerfilUsuario.Funcionario,
