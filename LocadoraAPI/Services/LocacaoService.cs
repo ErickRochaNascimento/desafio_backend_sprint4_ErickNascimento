@@ -93,27 +93,7 @@ public class LocacaoService : ILocacaoService
         return ToDto(locacao);
     }
 
-    public async Task<LocacaoResponseDto?> EnviarManutencaoAsync(int id)
-    {
-        var locacao = await _context.Locacoes
-            .Include(l => l.Veiculo)
-            .Include(l => l.Usuario)
-            .FirstOrDefaultAsync(l => l.Id == id);
-
-        if (locacao is null) return null;
-
-        if (locacao.Status != StatusLocacao.EmAndamento)
-            throw new InvalidOperationException(
-                "Apenas locações em andamento podem ser enviadas para manutenção.");
-
-        locacao.Status = StatusLocacao.Manutencao;
-        locacao.DataDevolucaoReal = DateTime.UtcNow;
-        locacao.Veiculo.Status = StatusVeiculo.Manutencao;
-
-        await _context.SaveChangesAsync();
-        return ToDto(locacao);
-    }
-
+   
     public async Task<LocacaoResponseDto?> CancelarAsync(int id)
     {
         var locacao = await _context.Locacoes

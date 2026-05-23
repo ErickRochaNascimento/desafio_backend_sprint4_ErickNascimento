@@ -98,15 +98,14 @@
 
         const badgeStatus = {
             EmAndamento: '<span class="badge bg-primary">Em andamento</span>',
-            Concluida:   '<span class="badge bg-success">Concluída</span>',
-            Cancelada:   '<span class="badge bg-danger">Cancelada</span>',
-            Manutencao:  '<span class="badge bg-warning text-dark">Manutenção</span>',
-            Pendente:    '<span class="badge bg-secondary">Pendente</span>'
+            Concluida: '<span class="badge bg-success">Concluída</span>',
+            Cancelada: '<span class="badge bg-danger">Cancelada</span>',
+            Pendente: '<span class="badge bg-secondary">Pendente</span>'
         };
 
         async function carregarLocacoes() {
-            const res   = await fetch(`${API}/locacoes`, { headers: getHeaders() });
-            const data  = await res.json();
+            const res = await fetch(`${API}/locacoes`, { headers: getHeaders() });
+            const data = await res.json();
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
 
@@ -120,35 +119,34 @@
                 const podeCancelar = isAdmin && l.status === 'Pendente';
 
                 const acoes = podeAgir ? `
-                    <button class="btn btn-sm btn-success me-1" onclick="concluir(${l.id})">Concluir</button>
-                    <button class="btn btn-sm btn-warning me-1" onclick="manutencao(${l.id})">Manutenção</button>
-                ` : '';
+                        <button class="btn btn-sm btn-success me-1" onclick="concluir(${l.id})">Concluir</button>
+                    ` : '';
 
                 const cancelar = podeCancelar ? `
-                    <button class="btn btn-sm btn-outline-danger me-1" onclick="cancelar(${l.id})">Cancelar</button>
-                ` : '';
+                        <button class="btn btn-sm btn-outline-danger me-1" onclick="cancelar(${l.id})">Cancelar</button>
+                    ` : '';
 
                 const excluir = isAdmin && l.status !== 'EmAndamento' ? `
-                    <button class="btn btn-sm btn-outline-danger" onclick="excluir(${l.id})">Excluir</button>
-                ` : '';
+                        <button class="btn btn-sm btn-outline-danger" onclick="excluir(${l.id})">Excluir</button>
+                    ` : '';
 
                 return `<tr>
-                    <td><strong>${l.nomeCliente}</strong><br><small class="text-muted">${l.cpfCliente}</small></td>
-                    <td>${l.veiculo}</td>
-                    <td>${l.placaVeiculo}</td>
-                    <td>${l.registradoPor}</td>
-                    <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
-                    <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
-                    <td>${badgeStatus[l.status] || l.status}</td>
-                    <td class="text-end">${acoes}${cancelar}${excluir}</td>
-                </tr>`;
+                        <td><strong>${l.nomeCliente}</strong><br><small class="text-muted">${l.cpfCliente}</small></td>
+                        <td>${l.veiculo}</td>
+                        <td>${l.placaVeiculo}</td>
+                        <td>${l.registradoPor}</td>
+                        <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
+                        <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
+                        <td>${badgeStatus[l.status] || l.status}</td>
+                        <td class="text-end">${acoes}${cancelar}${excluir}</td>
+                    </tr>`;
             }).join('');
         }
 
         async function carregarVeiculosDisponiveis() {
-            const res  = await fetch(`${API}/veiculos?status=Disponivel`, { headers: getHeaders() });
+            const res = await fetch(`${API}/veiculos?status=Disponivel`, { headers: getHeaders() });
             const data = await res.json();
-            const sel  = document.getElementById('veiculoId');
+            const sel = document.getElementById('veiculoId');
             sel.innerHTML = data.length
                 ? data.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} — ${v.placa}</option>`).join('')
                 : '<option disabled>Nenhum veículo disponível</option>';
@@ -157,10 +155,10 @@
         async function criarLocacao() {
             const alerta = document.getElementById('alertaModal');
             const body = {
-                veiculoId:            parseInt(document.getElementById('veiculoId').value),
-                nomeCliente:          document.getElementById('nomeCliente').value.trim(),
-                cpfCliente:           document.getElementById('cpfCliente').value.trim(),
-                dataInicio:           document.getElementById('dataInicio').value,
+                veiculoId: parseInt(document.getElementById('veiculoId').value),
+                nomeCliente: document.getElementById('nomeCliente').value.trim(),
+                cpfCliente: document.getElementById('cpfCliente').value.trim(),
+                dataInicio: document.getElementById('dataInicio').value,
                 dataDevolucaoPrevista: document.getElementById('dataDevolucao').value
             };
 
@@ -192,12 +190,6 @@
         async function concluir(id) {
             if (!confirm('Confirmar devolução do veículo?')) return;
             await fetch(`${API}/locacoes/${id}/concluir`, { method: 'PUT', headers: getHeaders() });
-            carregarLocacoes();
-        }
-
-        async function manutencao(id) {
-            if (!confirm('Enviar veículo para manutenção?')) return;
-            await fetch(`${API}/locacoes/${id}/manutencao`, { method: 'PUT', headers: getHeaders() });
             carregarLocacoes();
         }
 

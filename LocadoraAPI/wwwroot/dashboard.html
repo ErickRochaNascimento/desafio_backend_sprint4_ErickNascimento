@@ -64,25 +64,19 @@
         <!-- Painel do dia -->
         <h5 class="fw-bold mb-3">Hoje — <span id="dataHoje"></span></h5>
         <div class="row g-3">
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-4">
                 <div class="card card-stat p-3 h-100">
                     <div class="numero text-primary" id="alugadosHoje">—</div>
                     <div class="label">Locações abertas hoje</div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-4">
                 <div class="card card-stat p-3 h-100">
                     <div class="numero text-success" id="devolvidosHoje">—</div>
                     <div class="label">Devoluções hoje</div>
                 </div>
             </div>
-            <div class="col-6 col-md-3">
-                <div class="card card-stat p-3 h-100">
-                    <div class="numero text-warning" id="manutencaoHoje">—</div>
-                    <div class="label">Manutenções hoje</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-4">
                 <div class="card card-stat p-3 h-100">
                     <div class="numero text-danger" id="canceladosHoje">—</div>
                     <div class="label">Cancelamentos hoje</div>
@@ -115,7 +109,6 @@
 
             document.getElementById('alugadosHoje').textContent = hoje.alugadosHoje;
             document.getElementById('devolvidosHoje').textContent = hoje.devolvidosHoje;
-            document.getElementById('manutencaoHoje').textContent = hoje.manutencaoHoje;
             document.getElementById('canceladosHoje').textContent = hoje.canceladosHoje;
         }
 
