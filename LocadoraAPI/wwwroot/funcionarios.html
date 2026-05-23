@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Funcionários — Locadora</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+    <div id="navbar"></div>
+
+    <div class="container py-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="fw-bold mb-0">👥 Funcionários</h4>
+            <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#modalNovoFuncionario">
+                + Novo Funcionário
+            </button>
+        </div>
+
+        <div id="alerta" class="alert d-none"></div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Nome</th>
+                            <th>CPF</th>
+                            <th>E-mail</th>
+                            <th>Primeiro Acesso</th>
+                            <th>Cadastrado em</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabelaFuncionarios">
+                        <tr><td colspan="6" class="text-center py-4 text-muted">Carregando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Novo Funcionário -->
+    <div class="modal fade" id="modalNovoFuncionario" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Novo Funcionário</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="alertaModal" class="alert d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label">Nome completo</label>
+                        <input type="text" id="novoNome" class="form-control">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">CPF</label>
+                        <input type="text" id="novoCpf" class="form-control" placeholder="000.000.000-00">
+                        <div class="form-text">A senha inicial será os 6 primeiros dígitos do CPF.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">E-mail</label>
+                        <input type="email" id="novoEmail" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button class="btn btn-dark" onclick="criarFuncionario()">Criar Funcionário</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/app.js"></script>
+    <script>
+        checkAuth();
+        checkAdmin();
+        renderNavbar('funcionarios');
+
+        async function carregarFuncionarios() {
+            const res  = await fetch(`${API}/usuarios`, { headers: getHeaders() });
+            const data = await res.json();
+            const tbody = document.getElementById('tabelaFuncionarios');
+
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Nenhum funcionário cadastrado.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.map(f => `
+                <tr>
+                    <td>${f.nome}</td>
+                    <td>${f.cpf}</td>
+                    <td>${f.email}</td>
+                    <td>
+                        ${f.primeiroAcesso
+                            ? '<span class="badge bg-warning text-dark">Pendente</span>'
+                            : '<span class="badge bg-success">Concluído</span>'}
+                    </td>
+                    <td>${new Date(f.criadoEm).toLocaleDateString('pt-BR')}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" onclick="excluirFuncionario(${f.id}, '${f.nome}')">
+                            Excluir
+                        </button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        async function criarFuncionario() {
+            const nome  = document.getElementById('novoNome').value.trim();
+            const cpf   = document.getElementById('novoCpf').value.trim();
+            const email = document.getElementById('novoEmail').value.trim();
+            const alerta = document.getElementById('alertaModal');
+
+            if (!nome || !cpf || !email) {
+                alerta.textContent = 'Preencha todos os campos.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            const res = await fetch(`${API}/usuarios`, {
+                method: 'POST',
+                headers: getHeaders(),
+                body: JSON.stringify({ nome, cpf, email })
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                alerta.textContent = data.mensagem || 'Erro ao criar funcionário.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            bootstrap.Modal.getInstance(document.getElementById('modalNovoFuncionario')).hide();
+
+            const alertaPrincipal = document.getElementById('alerta');
+            alertaPrincipal.innerHTML = `
+                ✅ Funcionário <strong>${data.usuario.nome}</strong> criado!
+                Senha inicial: <strong>${data.senhaInicial}</strong>
+            `;
+            alertaPrincipal.className = 'alert alert-success';
+            alertaPrincipal.classList.remove('d-none');
+
+            document.getElementById('novoNome').value  = '';
+            document.getElementById('novoCpf').value   = '';
+            document.getElementById('novoEmail').value = '';
+
+            carregarFuncionarios();
+        }
+
+        async function excluirFuncionario(id, nome) {
+            if (!confirm(`Excluir o funcionário "${nome}"?`)) return;
+
+            const res = await fetch(`${API}/usuarios/${id}`, {
+                method: 'DELETE',
+                headers: getHeaders()
+            });
+
+            if (res.ok) carregarFuncionarios();
+        }
+
+        carregarFuncionarios();
+    </script>
+</body>
+</html>

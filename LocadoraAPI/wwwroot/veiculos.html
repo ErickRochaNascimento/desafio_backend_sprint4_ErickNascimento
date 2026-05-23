@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Veículos — Locadora</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f0f2f5;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container py-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="fw-bold mb-0">🚗 Veículos</h4>
+            <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#modalVeiculo" onclick="abrirModalNovo()">
+                + Novo Veículo
+            </button>
+        </div>
+
+        <!-- Filtro -->
+        <div class="d-flex gap-2 mb-3">
+            <button class="btn btn-sm btn-outline-secondary active" onclick="filtrar('')" id="f-todos">Todos</button>
+            <button class="btn btn-sm btn-outline-success" onclick="filtrar('Disponivel')" id="f-disp">Disponíveis</button>
+            <button class="btn btn-sm btn-outline-primary" onclick="filtrar('Alugado')" id="f-alug">Alugados</button>
+            <button class="btn btn-sm btn-outline-warning" onclick="filtrar('Manutencao')" id="f-man">Manutenção</button>
+        </div>
+
+        <div id="alerta" class="alert d-none"></div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Placa</th>
+                            <th>Modelo</th>
+                            <th>Marca</th>
+                            <th>Ano</th>
+                            <th>Cor</th>
+                            <th>Status</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela">
+                        <tr><td colspan="7" class="text-center py-4 text-muted">Carregando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal cadastro/edição -->
+    <div class="modal fade" id="modalVeiculo" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalTitulo">Novo Veículo</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="alertaModal" class="alert d-none"></div>
+                    <input type="hidden" id="veiculoId">
+                    <div class="mb-3">
+                        <label class="form-label">Placa</label>
+                        <input type="text" id="placa" class="form-control" placeholder="ABC1D23" maxlength="8">
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label">Marca</label>
+                            <input type="text" id="marca" class="form-control">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Modelo</label>
+                            <input type="text" id="modelo" class="form-control">
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-6">
+                            <label class="form-label">Ano</label>
+                            <input type="number" id="ano" class="form-control" min="1990" max="2030">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Cor</label>
+                            <input type="text" id="cor" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button class="btn btn-dark" onclick="salvarVeiculo()">Salvar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/app.js"></script>
+    <script>
+        checkAuth();
+        renderNavbar('veiculos');
+
+        const badgeStatus = {
+            Disponivel: '<span class="badge bg-success">Disponível</span>',
+            Alugado:    '<span class="badge bg-primary">Alugado</span>',
+            Manutencao: '<span class="badge bg-warning text-dark">Manutenção</span>'
+        };
+
+        async function carregarVeiculos(status = '') {
+            const url = status ? `${API}/veiculos?status=${status}` : `${API}/veiculos`;
+            const res  = await fetch(url, { headers: getHeaders() });
+            const data = await res.json();
+            const tbody = document.getElementById('tabela');
+            const isAdmin = getPerfil() === 'Administrador';
+
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.map(v => `
+                <tr>
+                    <td><strong>${v.placa}</strong></td>
+                    <td>${v.modelo}</td>
+                    <td>${v.marca}</td>
+                    <td>${v.ano}</td>
+                    <td>${v.cor}</td>
+                    <td>${badgeStatus[v.status] || v.status}</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary me-1"
+                            onclick="abrirModalEditar(${v.id},'${v.placa}','${v.modelo}','${v.marca}',${v.ano},'${v.cor}')">
+                            Editar
+                        </button>
+                        ${isAdmin ? `
+                        <button class="btn btn-sm btn-outline-danger"
+                            onclick="excluirVeiculo(${v.id}, '${v.placa}')">
+                            Excluir
+                        </button>` : ''}
+                    </td>
+                </tr>`).join('');
+        }
+
+        let filtroAtual = '';
+        function filtrar(status) {
+            filtroAtual = status;
+            document.querySelectorAll('[id^="f-"]').forEach(b => b.classList.remove('active'));
+            const ids = { '': 'f-todos', 'Disponivel': 'f-disp', 'Alugado': 'f-alug', 'Manutencao': 'f-man' };
+            document.getElementById(ids[status])?.classList.add('active');
+            carregarVeiculos(status);
+        }
+
+        function abrirModalNovo() {
+            document.getElementById('modalTitulo').textContent = 'Novo Veículo';
+            document.getElementById('veiculoId').value = '';
+            ['placa','marca','modelo','cor'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('ano').value = new Date().getFullYear();
+            document.getElementById('placa').disabled = false;
+            document.getElementById('alertaModal').classList.add('d-none');
+        }
+
+        function abrirModalEditar(id, placa, modelo, marca, ano, cor) {
+            document.getElementById('modalTitulo').textContent = 'Editar Veículo';
+            document.getElementById('veiculoId').value  = id;
+            document.getElementById('placa').value      = placa;
+            document.getElementById('placa').disabled   = true;
+            document.getElementById('modelo').value     = modelo;
+            document.getElementById('marca').value      = marca;
+            document.getElementById('ano').value        = ano;
+            document.getElementById('cor').value        = cor;
+            document.getElementById('alertaModal').classList.add('d-none');
+            new bootstrap.Modal(document.getElementById('modalVeiculo')).show();
+        }
+
+        async function salvarVeiculo() {
+            const id     = document.getElementById('veiculoId').value;
+            const placa  = document.getElementById('placa').value.trim();
+            const modelo = document.getElementById('modelo').value.trim();
+            const marca  = document.getElementById('marca').value.trim();
+            const ano    = parseInt(document.getElementById('ano').value);
+            const cor    = document.getElementById('cor').value.trim();
+            const alerta = document.getElementById('alertaModal');
+
+            if (!modelo || !marca || !ano || !cor || (!id && !placa)) {
+                alerta.textContent = 'Preencha todos os campos.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            const url    = id ? `${API}/veiculos/${id}` : `${API}/veiculos`;
+            const method = id ? 'PUT' : 'POST';
+            const body   = id ? { modelo, marca, ano, cor } : { placa, modelo, marca, ano, cor };
+
+            const res = await fetch(url, {
+                method,
+                headers: getHeaders(),
+                body: JSON.stringify(body)
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                alerta.textContent = data.mensagem || 'Erro ao salvar.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            bootstrap.Modal.getInstance(document.getElementById('modalVeiculo')).hide();
+            carregarVeiculos(filtroAtual);
+        }
+
+        async function excluirVeiculo(id, placa) {
+            if (!confirm(`Excluir o veículo ${placa}?`)) return;
+
+            const res = await fetch(`${API}/veiculos/${id}`, {
+                method: 'DELETE',
+                headers: getHeaders()
+            });
+
+            if (res.ok) {
+                carregarVeiculos(filtroAtual);
+            } else {
+                const data = await res.json();
+                const alerta = document.getElementById('alerta');
+                alerta.textContent = data.mensagem;
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+            }
+        }
+
+        carregarVeiculos();
+    </script>
+</body>
+</html>

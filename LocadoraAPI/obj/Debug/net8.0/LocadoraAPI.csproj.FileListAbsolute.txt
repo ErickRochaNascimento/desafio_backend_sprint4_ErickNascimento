@@ -147,3 +147,4 @@ C:\Users\er339\source\repos\ErickRochaNascimento\desafio_backend_sprint4_ErickNa
 C:\Users\er339\source\repos\ErickRochaNascimento\desafio_backend_sprint4_ErickNascimento\LocadoraAPI\obj\Debug\net8.0\LocadoraAPI.pdb
 C:\Users\er339\source\repos\ErickRochaNascimento\desafio_backend_sprint4_ErickNascimento\LocadoraAPI\obj\Debug\net8.0\LocadoraAPI.genruntimeconfig.cache
 C:\Users\er339\source\repos\ErickRochaNascimento\desafio_backend_sprint4_ErickNascimento\LocadoraAPI\obj\Debug\net8.0\ref\LocadoraAPI.dll
+C:\Users\er339\source\repos\ErickRochaNascimento\desafio_backend_sprint4_ErickNascimento\LocadoraAPI\bin\Debug\net8.0\LocadoraAPI.staticwebassets.runtime.json
