@@ -83,6 +83,30 @@ public class VeiculoService : IVeiculoService
         return true;
     }
 
+    public async Task<VeiculoResponseDto?> AlterarStatusManutencaoAsync(int id, bool emManutencao)
+    {
+        var veiculo = await _context.Veiculos.FindAsync(id);
+        if (veiculo == null) return null;
+
+        if (emManutencao)
+        {
+            // Só vai para manutenção se não estiver alugado agora
+            if (veiculo.Status == StatusVeiculo.Alugado)
+                throw new InvalidOperationException("Não é possível enviar para manutenção um veículo que está alugado.");
+
+            veiculo.Status = StatusVeiculo.Manutencao;
+        }
+        else
+        {
+            // Volta para disponível
+            veiculo.Status = StatusVeiculo.Disponivel;
+        }
+
+        await _context.SaveChangesAsync();
+        return ToDto(veiculo);
+    }
+
+
     private static VeiculoResponseDto ToDto(Veiculo v) => new()
     {
         Id = v.Id,

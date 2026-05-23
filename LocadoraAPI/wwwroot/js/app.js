@@ -31,7 +31,7 @@ function renderNavbar(paginaAtiva) {
         <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
             <div class="container">
                 <a class="navbar-brand fw-bold" href="/dashboard.html">
-                    🚗 Locadora
+                    Locadora
                 </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
                     <span class="navbar-toggler-icon"></span>
@@ -55,7 +55,7 @@ function renderNavbar(paginaAtiva) {
                     <ul class="navbar-nav">
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
-                                👤 ${getNome()}
+                                 ${getNome()}
                                 <span class="badge ${isAdmin ? 'bg-danger' : 'bg-secondary'} ms-1">
                                     ${isAdmin ? 'Admin' : 'Funcionário'}
                                 </span>

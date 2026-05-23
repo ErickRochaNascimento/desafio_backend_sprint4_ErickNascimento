@@ -55,6 +55,29 @@ public class VeiculoController : ControllerBase
         return Ok(veiculo);
     }
 
+    [HttpPut("{id}/manutencao")]
+    public async Task<IActionResult> EnviarParaManutencao(int id)
+    {
+        try
+        {
+            var veiculo = await _veiculoService.AlterarStatusManutencaoAsync(id, true);
+            if (veiculo == null) return NotFound();
+            return Ok(veiculo);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensagem = ex.Message });
+        }
+    }
+
+    [HttpPut("{id}/disponivel")]
+    public async Task<IActionResult> VoltarDaManutencao(int id)
+    {
+        var veiculo = await _veiculoService.AlterarStatusManutencaoAsync(id, false);
+        if (veiculo == null) return NotFound();
+        return Ok(veiculo);
+    }
+
     [HttpDelete("{id}")]
     [Authorize(Roles = "Administrador")]
     public async Task<IActionResult> Excluir(int id)

@@ -9,4 +9,6 @@ public interface IVeiculoService
     Task<VeiculoResponseDto> CriarAsync(CreateVeiculoDto dto);
     Task<VeiculoResponseDto?> AtualizarAsync(int id, UpdateVeiculoDto dto);
     Task<bool> ExcluirAsync(int id);
+
+    Task<VeiculoResponseDto?> AlterarStatusManutencaoAsync(int id, bool emManutencao);
 }
