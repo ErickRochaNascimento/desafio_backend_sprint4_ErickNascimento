@@ -75,23 +75,6 @@ public class LocacaoController : ControllerBase
         }
     }
 
-    [HttpPut("{id}/manutencao")]
-    public async Task<IActionResult> EnviarManutencao(int id)
-    {
-        try
-        {
-            var locacao = await _locacaoService.EnviarManutencaoAsync(id);
-
-            if (locacao is null)
-                return NotFound(new { mensagem = "Locação não encontrada." });
-
-            return Ok(locacao);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { mensagem = ex.Message });
-        }
-    }
 
     [HttpPut("{id}/cancelar")]
     [Authorize(Roles = "Administrador")]

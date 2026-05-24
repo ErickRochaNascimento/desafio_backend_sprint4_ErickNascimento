@@ -22,6 +22,14 @@
             </button>
         </div>
 
+        <!-- Filtros de Status -->
+        <div class="d-flex gap-2 mb-3">
+            <button class="btn btn-sm btn-outline-secondary active" onclick="filtrar('')" id="f-todas">Todas</button>
+            <button class="btn btn-sm btn-outline-primary" onclick="filtrar('EmAndamento')" id="f-andamento">Em andamento</button>
+            <button class="btn btn-sm btn-outline-success" onclick="filtrar('Concluida')" id="f-concluida">Concluídas</button>
+            <button class="btn btn-sm btn-outline-danger" onclick="filtrar('Cancelada')" id="f-cancelada">Canceladas</button>
+        </div>
+
         <div id="alerta" class="alert d-none"></div>
 
         <div class="card border-0 shadow-sm">
@@ -57,10 +65,14 @@
                 </div>
                 <div class="modal-body">
                     <div id="alertaModal" class="alert d-none"></div>
+
                     <div class="mb-3">
-                        <label class="form-label">Veículo</label>
-                        <select id="veiculoId" class="form-select"></select>
+                        <label class="form-label">Pesquisar Veículo (Marca, Modelo ou Ano)</label>
+                        <input type="text" id="buscaVeiculo" class="form-control mb-2" placeholder="Digite para filtrar..." oninput="filtrarVeiculosNoSelect()">
+                        <select id="veiculoId" class="form-select" size="5"></select>
+                        <small class="text-muted">Apenas veículos disponíveis são listados.</small>
                     </div>
+
                     <div class="row g-2">
                         <div class="col-7">
                             <label class="form-label">Nome do cliente</label>
@@ -68,7 +80,7 @@
                         </div>
                         <div class="col-5">
                             <label class="form-label">CPF do cliente</label>
-                            <input type="text" id="cpfCliente" class="form-control" placeholder="00000000000">
+                            <input type="text" id="cpfCliente" class="form-control" placeholder="000.000.000-00">
                         </div>
                     </div>
                     <div class="row g-2 mt-1">
@@ -103,20 +115,41 @@
             Pendente: '<span class="badge bg-secondary">Pendente</span>'
         };
 
+        let locacoesOriginais = [];
+        let veiculosDisponiveis = [];
+        let filtroAtual = '';
+
         async function carregarLocacoes() {
             const res = await fetch(`${API}/locacoes`, { headers: getHeaders() });
-            const data = await res.json();
+            locacoesOriginais = await res.json();
+            renderizarTabela();
+        }
+
+        function filtrar(status) {
+            filtroAtual = status;
+            document.querySelectorAll('[id^="f-"]').forEach(b => b.classList.remove('active'));
+            const ids = { '': 'f-todas', 'EmAndamento': 'f-andamento', 'Concluida': 'f-concluida', 'Cancelada': 'f-cancelada' };
+            document.getElementById(ids[status])?.classList.add('active');
+            renderizarTabela();
+        }
+
+        function renderizarTabela() {
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
 
-            if (!data.length) {
+            const locacoesFiltradas = filtroAtual
+                ? locacoesOriginais.filter(l => l.status === filtroAtual)
+                : locacoesOriginais;
+
+            if (!locacoesFiltradas.length) {
                 tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">Nenhuma locação encontrada.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = data.map(l => {
+            tbody.innerHTML = locacoesFiltradas.map(l => {
                 const podeAgir = l.status === 'EmAndamento';
-                const podeCancelar = isAdmin && l.status === 'Pendente';
+                // Regra: Apenas Admin pode cancelar locações que não foram concluídas/canceladas
+                const podeCancelar = isAdmin && (l.status === 'EmAndamento' || l.status === 'Pendente');
 
                 const acoes = podeAgir ? `
                         <button class="btn btn-sm btn-success me-1" onclick="concluir(${l.id})">Concluir</button>
@@ -145,25 +178,61 @@
 
         async function carregarVeiculosDisponiveis() {
             const res = await fetch(`${API}/veiculos?status=Disponivel`, { headers: getHeaders() });
-            const data = await res.json();
+            veiculosDisponiveis = await res.json();
+            filtrarVeiculosNoSelect();
+        }
+
+        function filtrarVeiculosNoSelect() {
+            const termo = document.getElementById('buscaVeiculo').value.toLowerCase();
             const sel = document.getElementById('veiculoId');
-            sel.innerHTML = data.length
-                ? data.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} — ${v.placa}</option>`).join('')
-                : '<option disabled>Nenhum veículo disponível</option>';
+
+            const filtrados = veiculosDisponiveis.filter(v =>
+                v.marca.toLowerCase().includes(termo) ||
+                v.modelo.toLowerCase().includes(termo) ||
+                v.ano.toString().includes(termo) ||
+                v.placa.toLowerCase().includes(termo)
+            );
+
+            sel.innerHTML = filtrados.length
+                ? filtrados.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} (${v.ano}) — ${v.placa}</option>`).join('')
+                : '<option disabled>Nenhum veículo encontrado</option>';
+
+            if (filtrados.length > 0) sel.selectedIndex = 0;
         }
 
         async function criarLocacao() {
             const alerta = document.getElementById('alertaModal');
+            const dataInicioStr = document.getElementById('dataInicio').value;
+            const dataDevolucaoStr = document.getElementById('dataDevolucao').value;
+            const veiculoId = document.getElementById('veiculoId').value;
+
+            if (!veiculoId) {
+                alerta.textContent = 'Selecione um veículo.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
             const body = {
-                veiculoId: parseInt(document.getElementById('veiculoId').value),
+                veiculoId: parseInt(veiculoId),
                 nomeCliente: document.getElementById('nomeCliente').value.trim(),
                 cpfCliente: document.getElementById('cpfCliente').value.trim(),
-                dataInicio: document.getElementById('dataInicio').value,
-                dataDevolucaoPrevista: document.getElementById('dataDevolucao').value
+                dataInicio: dataInicioStr,
+                dataDevolucaoPrevista: dataDevolucaoStr
             };
 
             if (!body.nomeCliente || !body.cpfCliente || !body.dataInicio || !body.dataDevolucaoPrevista) {
                 alerta.textContent = 'Preencha todos os campos.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            const inicio = new Date(dataInicioStr);
+            const devolucao = new Date(dataDevolucaoStr);
+
+            if (devolucao <= inicio) {
+                alerta.textContent = 'A data de devolução deve ser posterior à data de início.';
                 alerta.className = 'alert alert-danger';
                 alerta.classList.remove('d-none');
                 return;
@@ -194,9 +263,15 @@
         }
 
         async function cancelar(id) {
-            if (!confirm('Cancelar esta locação?')) return;
-            await fetch(`${API}/locacoes/${id}/cancelar`, { method: 'PUT', headers: getHeaders() });
-            carregarLocacoes();
+            if (!confirm('Deseja realmente cancelar esta locação? O veículo ficará disponível novamente.')) return;
+            const res = await fetch(`${API}/locacoes/${id}/cancelar`, { method: 'PUT', headers: getHeaders() });
+
+            if (res.ok) {
+                carregarLocacoes();
+            } else {
+                const data = await res.json();
+                alert(data.mensagem || 'Erro ao cancelar locação.');
+            }
         }
 
         async function excluir(id) {
@@ -205,10 +280,14 @@
             carregarLocacoes();
         }
 
-        // Carrega veículos ao abrir o modal
         document.getElementById('modalNovaLocacao').addEventListener('show.bs.modal', () => {
+            document.getElementById('buscaVeiculo').value = '';
             carregarVeiculosDisponiveis();
             document.getElementById('alertaModal').classList.add('d-none');
+
+            const agora = new Date();
+            agora.setMinutes(agora.getMinutes() - agora.getTimezoneOffset());
+            document.getElementById('dataInicio').value = agora.toISOString().slice(0, 16);
         });
 
         carregarLocacoes();

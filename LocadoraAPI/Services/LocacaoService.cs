@@ -93,7 +93,6 @@ public class LocacaoService : ILocacaoService
         return ToDto(locacao);
     }
 
-   
     public async Task<LocacaoResponseDto?> CancelarAsync(int id)
     {
         var locacao = await _context.Locacoes
@@ -103,9 +102,10 @@ public class LocacaoService : ILocacaoService
 
         if (locacao is null) return null;
 
-        if (locacao.Status != StatusLocacao.Pendente)
+        // Alterado para permitir cancelar locações que estão Em Andamento ou Pendentes
+        if (locacao.Status != StatusLocacao.Pendente && locacao.Status != StatusLocacao.EmAndamento)
             throw new InvalidOperationException(
-                "Apenas locações pendentes podem ser canceladas.");
+                "Apenas locações pendentes ou em andamento podem ser canceladas.");
 
         locacao.Status = StatusLocacao.Cancelada;
         locacao.Veiculo.Status = StatusVeiculo.Disponivel;
