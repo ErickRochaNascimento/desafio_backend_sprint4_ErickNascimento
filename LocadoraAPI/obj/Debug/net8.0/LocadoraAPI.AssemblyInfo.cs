@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LocadoraAPI")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+02c59c3891f4ffaf84879a74caa395ecf7fc66d5")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+658a8c7d56d49bee2c4936fed446baa0bbde1a68")]
 [assembly: System.Reflection.AssemblyProductAttribute("LocadoraAPI")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LocadoraAPI")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -38,10 +38,17 @@ public class VeiculoController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Criar([FromBody] CreateVeiculoDto dto)
     {
-        var veiculo = await _veiculoService.CriarAsync(dto);
+        try
+        {
+            var veiculo = await _veiculoService.CriarAsync(dto);
 
-        return CreatedAtAction(nameof(BuscarPorId),
-            new { id = veiculo.Id }, veiculo);
+            return CreatedAtAction(nameof(BuscarPorId),
+                new { id = veiculo.Id }, veiculo);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensagem = ex.Message });
+        }
     }
 
     [HttpPut("{id}")]

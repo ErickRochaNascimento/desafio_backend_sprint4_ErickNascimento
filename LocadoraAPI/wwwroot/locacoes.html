@@ -282,16 +282,16 @@
                     ? `<button class="btn btn-sm btn-outline-danger" onclick="excluir(${l.id})">Excluir</button>` : '';
 
                 return `<tr>
-                <td><strong>${l.nomeCliente}</strong><br>
-                    <small class="text-muted">${l.cpfCliente}</small></td>
-                <td>${l.veiculo}</td>
-                <td>${l.placaVeiculo}</td>
-                <td>${l.registradoPor}</td>
-                <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
-                <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
-                <td>${badgeStatus[l.status] || l.status}</td>
-                <td class="text-end">${acoes}${cancelar}${excluir}</td>
-            </tr>`;
+                    <td><strong>${l.nomeCliente}</strong><br>
+                        <small class="text-muted">${l.cpfCliente}</small></td>
+                    <td>${l.veiculo}</td>
+                    <td>${l.placaVeiculo}</td>
+                    <td>${l.registradoPor}</td>
+                    <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
+                    <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
+                    <td>${badgeStatus[l.status] || l.status}</td>
+                    <td class="text-end">${acoes}${cancelar}${excluir}</td>
+                </tr>`;
             }).join('');
         }
 
@@ -351,14 +351,14 @@
                 }
 
                 lista.innerHTML = data.map(c => `
-                <div class="cliente-card p-2 rounded border mb-1"
-                     onclick="selecionarCliente(${JSON.stringify(c).replace(/"/g, '&quot;')})">
-                    <strong>${c.nome}</strong>
-                    <small class="text-muted ms-2">${formatarCpf(c.cpf)}</small>
-                    ${c.email ? `<small class="text-muted ms-2">${c.email}</small>` : ''}
-                    ${c.enderecoCompleto
+                    <div class="cliente-card p-2 rounded border mb-1"
+                         onclick="selecionarCliente(${JSON.stringify(c).replace(/"/g, '&quot;')})">
+                        <strong>${c.nome}</strong>
+                        <small class="text-muted ms-2">${formatarCpf(c.cpf)}</small>
+                        ${c.email ? `<small class="text-muted ms-2">${c.email}</small>` : ''}
+                        ${c.enderecoCompleto
                         ? `<br><small class="text-muted">${c.enderecoCompleto}</small>` : ''}
-                </div>`).join('');
+                    </div>`).join('');
             }, 300);
         }
 
@@ -370,8 +370,8 @@
             document.getElementById('cpfCliente').value = c.cpf;
             document.getElementById('emailCliente').value = c.email || '';
             document.getElementById('endRua').value = c.enderecoRua || '';
-            document.getElementById('endBairro').value = c.endeRecobairro || '';
-            document.getElementById('endCidade').value = c.endeRecoCidade || '';
+            document.getElementById('endBairro').value = c.enderecoBairro || '';
+            document.getElementById('endCidade').value = c.enderecoCidade || '';
             document.getElementById('endEstado').value = c.enderecoEstado || '';
 
             document.getElementById('nomeClienteSelecionado').textContent = c.nome;
@@ -420,8 +420,8 @@
                 cpf = clienteSelecionado.cpf;
                 email = clienteSelecionado.email || '';
                 rua = clienteSelecionado.enderecoRua || '';
-                bairro = clienteSelecionado.endeRecobairro || '';
-                cidade = clienteSelecionado.endeRecoCidade || '';
+                bairro = clienteSelecionado.enderecoBairro || '';
+                cidade = clienteSelecionado.enderecoCidade || '';
                 estado = clienteSelecionado.enderecoEstado || '';
             } else {
                 nome = document.getElementById('nomeCliente').value.trim();
@@ -443,11 +443,12 @@
                 cpfCliente: cpf,
                 emailCliente: email,
                 enderecoRua: rua,
-                endeRecobairro: bairro,
-                endeRecoCidade: cidade,
+                enderecoBairro: bairro,
+                enderecoCidade: cidade,
                 enderecoEstado: estado,
                 dataInicio: dataInicioStr,
-                dataDevolucaoPrevista: dataDevolucaoStr
+                dataDevolucaoPrevista: dataDevolucaoStr,
+                modoCadastro: modoCliente
             };
 
             const res = await fetch(`${API}/locacoes`, {

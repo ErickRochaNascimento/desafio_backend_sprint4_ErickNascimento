@@ -39,9 +39,17 @@ public class VeiculoService : IVeiculoService
 
     public async Task<VeiculoResponseDto> CriarAsync(CreateVeiculoDto dto)
     {
+        var placaNormalizada = dto.Placa.ToUpper().Replace("-", "");
+
+        var placaJaExiste = await _context.Veiculos.AnyAsync(v => v.Placa == placaNormalizada);
+        if (placaJaExiste)
+        {
+            throw new InvalidOperationException("Já existe um veículo cadastrado com esta placa.");
+        }
+
         var veiculo = new Veiculo
         {
-            Placa = dto.Placa.ToUpper().Replace("-", ""),
+            Placa = placaNormalizada,
             Modelo = dto.Modelo,
             Marca = dto.Marca,
             Ano = dto.Ano,

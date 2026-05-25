@@ -50,6 +50,27 @@ public class LocacaoService : ILocacaoService
             throw new InvalidOperationException("O CPF do locatário é inválido.");
         }
 
+        var cpfLimpo = dto.CpfCliente.Replace(".", "").Replace("-", "");
+
+        // Restrição 1: Não permitir mais de uma locação ativa por CPF
+        var possuiLocacaoAtiva = await _context.Locacoes.AnyAsync(l =>
+            l.CpfCliente == cpfLimpo && l.Status == StatusLocacao.EmAndamento);
+
+        if (possuiLocacaoAtiva)
+        {
+            throw new InvalidOperationException("Este cliente já possui uma locação ativa. Conclua a locação atual antes de iniciar uma nova.");
+        }
+
+        // Restrição 2: Se estiver tentando cadastrar como "novo", mas o CPF já existir
+        if (dto.ModoCadastro == "novo")
+        {
+            var clienteJaExiste = await _context.Locacoes.AnyAsync(l => l.CpfCliente == cpfLimpo);
+            if (clienteJaExiste)
+            {
+                throw new InvalidOperationException("Este CPF já está cadastrado. Por favor, utilize a aba 'Buscar existente' para este cliente.");
+            }
+        }
+
         veiculo.Status = StatusVeiculo.Alugado;
 
         var locacao = new Locacao

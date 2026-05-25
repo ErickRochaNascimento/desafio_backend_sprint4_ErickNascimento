@@ -12,4 +12,5 @@ public class CreateLocacaoDto
     public string EnderecoEstado { get; set; } = string.Empty;
     public DateTime DataInicio { get; set; }
     public DateTime DataDevolucaoPrevista { get; set; }
+    public string ModoCadastro { get; set; } = "novo";
 }
