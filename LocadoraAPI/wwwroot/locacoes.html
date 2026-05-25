@@ -9,6 +9,27 @@
         body {
             background: #f0f2f5;
         }
+
+        .cliente-card {
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: .15s;
+        }
+
+            .cliente-card:hover {
+                border-color: #0d6efd;
+                background: #f8f9ff;
+            }
+
+            .cliente-card.selecionado {
+                border-color: #198754;
+                background: #f0fff4;
+            }
+
+        #listaResultados {
+            max-height: 180px;
+            overflow-y: auto;
+        }
     </style>
 </head>
 <body>
@@ -22,7 +43,6 @@
             </button>
         </div>
 
-        <!-- Filtros de Status -->
         <div class="d-flex gap-2 mb-3">
             <button class="btn btn-sm btn-outline-secondary active" onclick="filtrar('')" id="f-todas">Todas</button>
             <button class="btn btn-sm btn-outline-primary" onclick="filtrar('EmAndamento')" id="f-andamento">Em andamento</button>
@@ -55,9 +75,9 @@
         </div>
     </div>
 
-    <!-- Modal nova locação -->
+    <!-- ══════════════ MODAL NOVA LOCAÇÃO ══════════════ -->
     <div class="modal fade" id="modalNovaLocacao" tabindex="-1">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title">Nova Locação</h5>
@@ -66,29 +86,124 @@
                 <div class="modal-body">
                     <div id="alertaModal" class="alert d-none"></div>
 
+                    <!-- ── VEÍCULO ── -->
+                    <h6 class="fw-semibold mb-2">Veículo</h6>
                     <div class="mb-3">
-                        <label class="form-label">Pesquisar Veículo (Marca, Modelo ou Ano)</label>
-                        <input type="text" id="buscaVeiculo" class="form-control mb-2" placeholder="Digite para filtrar..." oninput="filtrarVeiculosNoSelect()">
-                        <select id="veiculoId" class="form-select" size="5"></select>
+                        <input type="text" id="buscaVeiculo" class="form-control mb-2"
+                               placeholder="Filtrar por marca, modelo, ano ou placa..."
+                               oninput="filtrarVeiculosNoSelect()">
+                        <select id="veiculoId" class="form-select" size="4"></select>
                         <small class="text-muted">Apenas veículos disponíveis são listados.</small>
                     </div>
 
+                    <hr>
+
+                    <!-- ── CLIENTE ── -->
+                    <h6 class="fw-semibold mb-2">Cliente</h6>
+
+                    <!-- Abas buscar / novo -->
+                    <ul class="nav nav-tabs mb-3" id="tabsCliente">
+                        <li class="nav-item">
+                            <button class="nav-link active" onclick="mostrarAbaCliente('buscar', this)">
+                                Buscar existente
+                            </button>
+                        </li>
+                        <li class="nav-item">
+                            <button class="nav-link" onclick="mostrarAbaCliente('novo', this)">
+                                Novo cliente
+                            </button>
+                        </li>
+                    </ul>
+
+                    <!-- Aba: Buscar -->
+                    <div id="abaClienteBuscar">
+                        <div class="input-group mb-2">
+                            <input type="text" id="termoBuscaCliente" class="form-control"
+                                   placeholder="Nome ou CPF..." oninput="buscarClienteModal()">
+                            <button class="btn btn-outline-secondary" onclick="buscarClienteModal()">
+                                Buscar
+                            </button>
+                        </div>
+                        <div id="listaResultados" class="mb-2"></div>
+                        <div id="clienteSelecionadoBadge" class="d-none alert alert-success py-2">
+                            Cliente selecionado: <strong id="nomeClienteSelecionado"></strong>
+                            <button type="button" class="btn-close float-end"
+                                    onclick="limparClienteSelecionado()"></button>
+                        </div>
+                    </div>
+
+                    <!-- Aba: Novo cliente -->
+                    <div id="abaClienteNovo" class="d-none">
+                        <div class="row g-2 mb-2">
+                            <div class="col-7">
+                                <label class="form-label">Nome completo</label>
+                                <input type="text" id="nomeCliente" class="form-control" placeholder="Nome do cliente">
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label">CPF</label>
+                                <input type="text" id="cpfCliente" class="form-control" placeholder="000.000.000-00">
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">E-mail</label>
+                            <input type="email" id="emailCliente" class="form-control" placeholder="email@exemplo.com">
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-8">
+                                <label class="form-label">Rua e Número</label>
+                                <input type="text" id="endRua" class="form-control" placeholder="Rua das Flores, 123">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label">Bairro</label>
+                                <input type="text" id="endBairro" class="form-control" placeholder="Centro">
+                            </div>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-7">
+                                <label class="form-label">Cidade</label>
+                                <input type="text" id="endCidade" class="form-control" placeholder="Salvador">
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label">Estado (UF)</label>
+                                <select id="endEstado" class="form-select">
+                                    <option value="">Selecione</option>
+                                    <option>AC</option>
+                                    <option>AL</option>
+                                    <option>AP</option>
+                                    <option>AM</option>
+                                    <option selected>BA</option>
+                                    <option>CE</option>
+                                    <option>DF</option>
+                                    <option>ES</option>
+                                    <option>GO</option>
+                                    <option>MA</option>
+                                    <option>MT</option>
+                                    <option>MS</option>
+                                    <option>MG</option>
+                                    <option>PA</option>
+                                    <option>PB</option>
+                                    <option>PR</option>
+                                    <option>PE</option>
+                                    <option>PI</option>
+                                    <option>RJ</option>
+                                    <option>RN</option>
+                                    <option>RS</option>
+                                    <option>RO</option>
+                                    <option>RR</option>
+                                    <option>SC</option>
+                                    <option>SP</option>
+                                    <option>SE</option>
+                                    <option>TO</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <!-- ── DATAS ── -->
+                    <h6 class="fw-semibold mb-2">Período</h6>
                     <div class="row g-2">
-                        <div class="col-7">
-                            <label class="form-label">Nome do cliente</label>
-                            <input type="text" id="nomeCliente" class="form-control">
-                        </div>
-                        <div class="col-5">
-                            <label class="form-label">CPF do cliente</label>
-                            <input type="text" id="cpfCliente" class="form-control" placeholder="000.000.000-00">
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Endereço do cliente</label>
-                        <input type="text" id="enderecoCliente" class="form-control"
-                               placeholder="Rua, número, bairro, cidade">
-                    </div>
-                    <div class="row g-2 mt-1">
                         <div class="col-6">
                             <label class="form-label">Data início</label>
                             <input type="datetime-local" id="dataInicio" class="form-control">
@@ -123,7 +238,10 @@
         let locacoesOriginais = [];
         let veiculosDisponiveis = [];
         let filtroAtual = '';
+        let clienteSelecionado = null; // dados do cliente ao buscar
+        let modoCliente = 'buscar'; // 'buscar' | 'novo'
 
+        // ── TABELA ──
         async function carregarLocacoes() {
             const res = await fetch(`${API}/locacoes`, { headers: getHeaders() });
             locacoesOriginais = await res.json();
@@ -133,7 +251,10 @@
         function filtrar(status) {
             filtroAtual = status;
             document.querySelectorAll('[id^="f-"]').forEach(b => b.classList.remove('active'));
-            const ids = { '': 'f-todas', 'EmAndamento': 'f-andamento', 'Concluida': 'f-concluida', 'Cancelada': 'f-cancelada' };
+            const ids = {
+                '': 'f-todas', 'EmAndamento': 'f-andamento',
+                'Concluida': 'f-concluida', 'Cancelada': 'f-cancelada'
+            };
             document.getElementById(ids[status])?.classList.add('active');
             renderizarTabela();
         }
@@ -141,46 +262,40 @@
         function renderizarTabela() {
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
-
-            const locacoesFiltradas = filtroAtual
+            const lista = filtroAtual
                 ? locacoesOriginais.filter(l => l.status === filtroAtual)
                 : locacoesOriginais;
 
-            if (!locacoesFiltradas.length) {
+            if (!lista.length) {
                 tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">Nenhuma locação encontrada.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = locacoesFiltradas.map(l => {
+            tbody.innerHTML = lista.map(l => {
                 const podeAgir = l.status === 'EmAndamento';
-                // Regra: Apenas Admin pode cancelar locações que não foram concluídas/canceladas
                 const podeCancelar = isAdmin && (l.status === 'EmAndamento' || l.status === 'Pendente');
-
-                const acoes = podeAgir ? `
-                        <button class="btn btn-sm btn-success me-1" onclick="concluir(${l.id})">Concluir</button>
-                    ` : '';
-
-                const cancelar = podeCancelar ? `
-                        <button class="btn btn-sm btn-outline-danger me-1" onclick="cancelar(${l.id})">Cancelar</button>
-                    ` : '';
-
-                const excluir = isAdmin && l.status !== 'EmAndamento' ? `
-                        <button class="btn btn-sm btn-outline-danger" onclick="excluir(${l.id})">Excluir</button>
-                    ` : '';
+                const acoes = podeAgir
+                    ? `<button class="btn btn-sm btn-success me-1" onclick="concluir(${l.id})">Concluir</button>` : '';
+                const cancelar = podeCancelar
+                    ? `<button class="btn btn-sm btn-outline-danger me-1" onclick="cancelar(${l.id})">Cancelar</button>` : '';
+                const excluir = isAdmin && l.status !== 'EmAndamento'
+                    ? `<button class="btn btn-sm btn-outline-danger" onclick="excluir(${l.id})">Excluir</button>` : '';
 
                 return `<tr>
-                        <td><strong>${l.nomeCliente}</strong><br><small class="text-muted">${l.cpfCliente}</small></td>
-                        <td>${l.veiculo}</td>
-                        <td>${l.placaVeiculo}</td>
-                        <td>${l.registradoPor}</td>
-                        <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
-                        <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
-                        <td>${badgeStatus[l.status] || l.status}</td>
-                        <td class="text-end">${acoes}${cancelar}${excluir}</td>
-                    </tr>`;
+                <td><strong>${l.nomeCliente}</strong><br>
+                    <small class="text-muted">${l.cpfCliente}</small></td>
+                <td>${l.veiculo}</td>
+                <td>${l.placaVeiculo}</td>
+                <td>${l.registradoPor}</td>
+                <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
+                <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
+                <td>${badgeStatus[l.status] || l.status}</td>
+                <td class="text-end">${acoes}${cancelar}${excluir}</td>
+            </tr>`;
             }).join('');
         }
 
+        // ── VEÍCULOS ──
         async function carregarVeiculosDisponiveis() {
             const res = await fetch(`${API}/veiculos?status=Disponivel`, { headers: getHeaders() });
             veiculosDisponiveis = await res.json();
@@ -190,59 +305,150 @@
         function filtrarVeiculosNoSelect() {
             const termo = document.getElementById('buscaVeiculo').value.toLowerCase();
             const sel = document.getElementById('veiculoId');
-
-            const filtrados = veiculosDisponiveis.filter(v =>
+            const lista = veiculosDisponiveis.filter(v =>
                 v.marca.toLowerCase().includes(termo) ||
                 v.modelo.toLowerCase().includes(termo) ||
                 v.ano.toString().includes(termo) ||
-                v.placa.toLowerCase().includes(termo)
-            );
+                v.placa.toLowerCase().includes(termo));
 
-            sel.innerHTML = filtrados.length
-                ? filtrados.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} (${v.ano}) — ${v.placa}</option>`).join('')
+            sel.innerHTML = lista.length
+                ? lista.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} (${v.ano}) — ${v.placa}</option>`).join('')
                 : '<option disabled>Nenhum veículo encontrado</option>';
 
-            if (filtrados.length > 0) sel.selectedIndex = 0;
+            if (lista.length) sel.selectedIndex = 0;
         }
 
+        // ── ABAS CLIENTE ──
+        function mostrarAbaCliente(aba, btn) {
+            modoCliente = aba;
+            document.querySelectorAll('#tabsCliente .nav-link')
+                .forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            document.getElementById('abaClienteBuscar')
+                .classList.toggle('d-none', aba !== 'buscar');
+            document.getElementById('abaClienteNovo')
+                .classList.toggle('d-none', aba !== 'novo');
+        }
+
+        // ── BUSCA DE CLIENTE ──
+        let debounceTimer;
+        async function buscarClienteModal() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(async () => {
+                const termo = document.getElementById('termoBuscaCliente').value.trim();
+                const lista = document.getElementById('listaResultados');
+
+                if (termo.length < 2) { lista.innerHTML = ''; return; }
+
+                const res = await fetch(`${API}/clientes/buscar?termo=${encodeURIComponent(termo)}`,
+                    { headers: getHeaders() });
+                const data = await res.json();
+
+                if (!data.length) {
+                    lista.innerHTML = `<p class="text-muted small ps-1">Nenhum cliente encontrado para "${termo}".</p>`;
+                    return;
+                }
+
+                lista.innerHTML = data.map(c => `
+                <div class="cliente-card p-2 rounded border mb-1"
+                     onclick="selecionarCliente(${JSON.stringify(c).replace(/"/g, '&quot;')})">
+                    <strong>${c.nome}</strong>
+                    <small class="text-muted ms-2">${formatarCpf(c.cpf)}</small>
+                    ${c.email ? `<small class="text-muted ms-2">${c.email}</small>` : ''}
+                    ${c.enderecoCompleto
+                        ? `<br><small class="text-muted">${c.enderecoCompleto}</small>` : ''}
+                </div>`).join('');
+            }, 300);
+        }
+
+        function selecionarCliente(c) {
+            clienteSelecionado = c;
+
+            // Preenche os campos ocultos (para reutilizar no envio)
+            document.getElementById('nomeCliente').value = c.nome;
+            document.getElementById('cpfCliente').value = c.cpf;
+            document.getElementById('emailCliente').value = c.email || '';
+            document.getElementById('endRua').value = c.enderecoRua || '';
+            document.getElementById('endBairro').value = c.endeRecobairro || '';
+            document.getElementById('endCidade').value = c.endeRecoCidade || '';
+            document.getElementById('endEstado').value = c.enderecoEstado || '';
+
+            document.getElementById('nomeClienteSelecionado').textContent = c.nome;
+            document.getElementById('clienteSelecionadoBadge').classList.remove('d-none');
+            document.getElementById('listaResultados').innerHTML = '';
+
+            // Marca visualmente
+            document.querySelectorAll('.cliente-card').forEach(el => el.classList.remove('selecionado'));
+        }
+
+        function limparClienteSelecionado() {
+            clienteSelecionado = null;
+            document.getElementById('clienteSelecionadoBadge').classList.add('d-none');
+            document.getElementById('termoBuscaCliente').value = '';
+            document.getElementById('listaResultados').innerHTML = '';
+        }
+
+        // ── CRIAR LOCAÇÃO ──
         async function criarLocacao() {
             const alerta = document.getElementById('alertaModal');
+            alerta.classList.add('d-none');
+
+            const veiculoId = document.getElementById('veiculoId').value;
+            if (!veiculoId) {
+                mostrarAlerta('Selecione um veículo.'); return;
+            }
+
             const dataInicioStr = document.getElementById('dataInicio').value;
             const dataDevolucaoStr = document.getElementById('dataDevolucao').value;
-            const veiculoId = document.getElementById('veiculoId').value;
 
-            if (!veiculoId) {
-                alerta.textContent = 'Selecione um veículo.';
-                alerta.className = 'alert alert-danger';
-                alerta.classList.remove('d-none');
-                return;
+            if (!dataInicioStr || !dataDevolucaoStr) {
+                mostrarAlerta('Preencha as datas.'); return;
+            }
+            if (new Date(dataDevolucaoStr) <= new Date(dataInicioStr)) {
+                mostrarAlerta('A data de devolução deve ser posterior à data de início.'); return;
+            }
+
+            // Dados do cliente
+            let nome, cpf, email, rua, bairro, cidade, estado;
+
+            if (modoCliente === 'buscar') {
+                if (!clienteSelecionado) {
+                    mostrarAlerta('Selecione um cliente ou use a aba "Novo cliente".'); return;
+                }
+                nome = clienteSelecionado.nome;
+                cpf = clienteSelecionado.cpf;
+                email = clienteSelecionado.email || '';
+                rua = clienteSelecionado.enderecoRua || '';
+                bairro = clienteSelecionado.endeRecobairro || '';
+                cidade = clienteSelecionado.endeRecoCidade || '';
+                estado = clienteSelecionado.enderecoEstado || '';
+            } else {
+                nome = document.getElementById('nomeCliente').value.trim();
+                cpf = document.getElementById('cpfCliente').value.trim();
+                email = document.getElementById('emailCliente').value.trim();
+                rua = document.getElementById('endRua').value.trim();
+                bairro = document.getElementById('endBairro').value.trim();
+                cidade = document.getElementById('endCidade').value.trim();
+                estado = document.getElementById('endEstado').value;
+
+                if (!nome || !cpf) {
+                    mostrarAlerta('Preencha nome e CPF do cliente.'); return;
+                }
             }
 
             const body = {
                 veiculoId: parseInt(veiculoId),
-                nomeCliente: document.getElementById('nomeCliente').value.trim(),
-                cpfCliente: document.getElementById('cpfCliente').value.trim(),
-                enderecoCliente: document.getElementById('enderecoCliente').value.trim(),
+                nomeCliente: nome,
+                cpfCliente: cpf,
+                emailCliente: email,
+                enderecoRua: rua,
+                endeRecobairro: bairro,
+                endeRecoCidade: cidade,
+                enderecoEstado: estado,
                 dataInicio: dataInicioStr,
                 dataDevolucaoPrevista: dataDevolucaoStr
             };
-
-            if (!body.nomeCliente || !body.cpfCliente || !body.dataInicio || !body.dataDevolucaoPrevista) {
-                alerta.textContent = 'Preencha todos os campos.';
-                alerta.className = 'alert alert-danger';
-                alerta.classList.remove('d-none');
-                return;
-            }
-
-            const inicio = new Date(dataInicioStr);
-            const devolucao = new Date(dataDevolucaoStr);
-
-            if (devolucao <= inicio) {
-                alerta.textContent = 'A data de devolução deve ser posterior à data de início.';
-                alerta.className = 'alert alert-danger';
-                alerta.classList.remove('d-none');
-                return;
-            }
 
             const res = await fetch(`${API}/locacoes`, {
                 method: 'POST',
@@ -252,9 +458,7 @@
 
             if (!res.ok) {
                 const data = await res.json();
-                alerta.textContent = data.mensagem || 'Erro ao criar locação.';
-                alerta.className = 'alert alert-danger';
-                alerta.classList.remove('d-none');
+                mostrarAlerta(data.mensagem || 'Erro ao criar locação.');
                 return;
             }
 
@@ -262,6 +466,14 @@
             carregarLocacoes();
         }
 
+        function mostrarAlerta(msg) {
+            const el = document.getElementById('alertaModal');
+            el.textContent = msg;
+            el.className = 'alert alert-danger';
+            el.classList.remove('d-none');
+        }
+
+        // ── AÇÕES NA TABELA ──
         async function concluir(id) {
             if (!confirm('Confirmar devolução do veículo?')) return;
             await fetch(`${API}/locacoes/${id}/concluir`, { method: 'PUT', headers: getHeaders() });
@@ -269,15 +481,10 @@
         }
 
         async function cancelar(id) {
-            if (!confirm('Deseja realmente cancelar esta locação? O veículo ficará disponível novamente.')) return;
+            if (!confirm('Cancelar esta locação?')) return;
             const res = await fetch(`${API}/locacoes/${id}/cancelar`, { method: 'PUT', headers: getHeaders() });
-
-            if (res.ok) {
-                carregarLocacoes();
-            } else {
-                const data = await res.json();
-                alert(data.mensagem || 'Erro ao cancelar locação.');
-            }
+            if (res.ok) { carregarLocacoes(); }
+            else { const d = await res.json(); alert(d.mensagem || 'Erro.'); }
         }
 
         async function excluir(id) {
@@ -286,14 +493,33 @@
             carregarLocacoes();
         }
 
-        document.getElementById('modalNovaLocacao').addEventListener('show.bs.modal', () => {
-            document.getElementById('buscaVeiculo').value = '';
-            carregarVeiculosDisponiveis();
-            document.getElementById('alertaModal').classList.add('d-none');
+        // ── UTILIDADES ──
+        function formatarCpf(cpf) {
+            if (!cpf || cpf.length !== 11) return cpf;
+            return cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+        }
 
+        document.getElementById('modalNovaLocacao').addEventListener('show.bs.modal', () => {
+            clienteSelecionado = null;
+            modoCliente = 'buscar';
+            document.getElementById('alertaModal').classList.add('d-none');
+            document.getElementById('clienteSelecionadoBadge').classList.add('d-none');
+            document.getElementById('listaResultados').innerHTML = '';
+            document.getElementById('termoBuscaCliente').value = '';
+            document.getElementById('buscaVeiculo').value = '';
+
+            // Resetar abas
+            document.querySelectorAll('#tabsCliente .nav-link')
+                .forEach((b, i) => b.classList.toggle('active', i === 0));
+            document.getElementById('abaClienteBuscar').classList.remove('d-none');
+            document.getElementById('abaClienteNovo').classList.add('d-none');
+
+            // Data atual
             const agora = new Date();
             agora.setMinutes(agora.getMinutes() - agora.getTimezoneOffset());
             document.getElementById('dataInicio').value = agora.toISOString().slice(0, 16);
+
+            carregarVeiculosDisponiveis();
         });
 
         carregarLocacoes();

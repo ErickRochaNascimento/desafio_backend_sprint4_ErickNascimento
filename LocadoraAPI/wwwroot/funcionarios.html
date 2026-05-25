@@ -18,6 +18,11 @@
             </button>
         </div>
 
+        <div class="mb-3">
+            <input type="text" id="buscaFuncionario" class="form-control"
+                   placeholder="Buscar por nome ou CPF..."
+                   oninput="filtrarFuncionarios()">
+        </div>
         <div id="alerta" class="alert d-none"></div>
 
         <div class="card border-0 shadow-sm">
@@ -163,6 +168,14 @@
             });
 
             if (res.ok) carregarFuncionarios();
+        }
+
+        function filtrarFuncionarios() {
+            const termo = document.getElementById('buscaFuncionario').value.toLowerCase();
+            document.querySelectorAll('#tabelaFuncionarios tr').forEach(linha => {
+                linha.style.display =
+                    linha.textContent.toLowerCase().includes(termo) ? '' : 'none';
+            });
         }
 
         carregarFuncionarios();

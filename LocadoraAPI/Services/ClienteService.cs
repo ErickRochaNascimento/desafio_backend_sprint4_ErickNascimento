@@ -17,30 +17,13 @@ public class ClienteService : IClienteService
 
     public async Task<List<ClienteResponseDto>> ListarAsync(string? filtro)
     {
-        var locacoes = await _context.Locacoes
-            .ToListAsync();
+        var locacoes = await _context.Locacoes.ToListAsync();
 
-        // Agrupa por CPF, pega o dado mais recente de cada cliente
         var clientes = locacoes
             .GroupBy(l => l.CpfCliente)
-            .Select(g =>
-            {
-                var ultima = g.OrderByDescending(l => l.CriadoEm).First();
-                var emLocacao = g.Any(l => l.Status == StatusLocacao.EmAndamento);
-
-                return new ClienteResponseDto
-                {
-                    Nome = ultima.NomeCliente,
-                    Cpf = ultima.CpfCliente,
-                    Endereco = ultima.EnderecoCliente,
-                    TotalLocacoes = g.Count(),
-                    EmLocacao = emLocacao,
-                    UltimaLocacao = ultima.CriadoEm
-                };
-            })
+            .Select(g => ToDto(g))
             .ToList();
 
-        // Filtros
         clientes = filtro switch
         {
             "emlocacao" => clientes.Where(c => c.EmLocacao).ToList(),
@@ -49,5 +32,66 @@ public class ClienteService : IClienteService
         };
 
         return clientes.OrderByDescending(c => c.UltimaLocacao).ToList();
+    }
+
+    public async Task<List<ClienteResponseDto>> BuscarAsync(string termo)
+    {
+        var termoLimpo = termo.Trim().ToLower()
+            .Replace(".", "").Replace("-", "");
+
+        var locacoes = await _context.Locacoes.ToListAsync();
+
+        return locacoes
+            .GroupBy(l => l.CpfCliente)
+            .Select(g => ToDto(g))
+            .Where(c =>
+                c.Nome.ToLower().Contains(termoLimpo) ||
+                c.Cpf.Contains(termoLimpo))
+            .OrderByDescending(c => c.UltimaLocacao)
+            .ToList();
+    }
+
+    public async Task<bool> AtualizarEmailAsync(string cpf, AtualizarClienteDto dto)
+    {
+        var cpfLimpo = cpf.Replace(".", "").Replace("-", "");
+
+        var locacoes = await _context.Locacoes
+            .Where(l => l.CpfCliente == cpfLimpo)
+            .ToListAsync();
+
+        if (!locacoes.Any()) return false;
+
+        foreach (var loc in locacoes)
+            loc.EmailCliente = dto.Email;
+
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    private static ClienteResponseDto ToDto(
+        IGrouping<string, LocadoraAPI.Models.Locacao> g)
+    {
+        var ultima = g.OrderByDescending(l => l.CriadoEm).First();
+        var emLocacao = g.Any(l => l.Status == StatusLocacao.EmAndamento);
+
+        var endCompleto = string.Join(", ",
+            new[] { ultima.EnderecoRua, ultima.EnderecoBairro,
+                    ultima.EnderecoCidade, ultima.EnderecoEstado }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return new ClienteResponseDto
+        {
+            Nome = ultima.NomeCliente,
+            Cpf = ultima.CpfCliente,
+            Email = ultima.EmailCliente,
+            EnderecoRua = ultima.EnderecoRua,
+            EnderecoBairro = ultima.EnderecoBairro,
+            EnderecoCidade = ultima.EnderecoCidade,
+            EnderecoEstado = ultima.EnderecoEstado,
+            EnderecoCompleto = endCompleto,
+            TotalLocacoes = g.Count(),
+            EmLocacao = emLocacao,
+            UltimaLocacao = ultima.CriadoEm
+        };
     }
 }

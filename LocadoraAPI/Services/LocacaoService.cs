@@ -58,7 +58,11 @@ public class LocacaoService : ILocacaoService
             UsuarioId = usuarioId,
             NomeCliente = dto.NomeCliente,
             CpfCliente = dto.CpfCliente.Replace(".", "").Replace("-", ""),
-            EnderecoCliente = dto.EnderecoCliente,
+            EmailCliente = dto.EmailCliente,
+            EnderecoRua = dto.EnderecoRua,
+            EnderecoBairro = dto.EnderecoBairro,
+            EnderecoCidade = dto.EnderecoCidade,
+            EnderecoEstado = dto.EnderecoEstado,
             DataInicio = dto.DataInicio,
             DataDevolucaoPrevista = dto.DataDevolucaoPrevista,
             Status = StatusLocacao.EmAndamento
@@ -132,19 +136,27 @@ public class LocacaoService : ILocacaoService
         return true;
     }
 
-    private static LocacaoResponseDto ToDto(Locacao l) => new()
+    private static LocacaoResponseDto ToDto(Locacao l)
     {
-        Id = l.Id,
-        NomeCliente = l.NomeCliente,
-        CpfCliente = l.CpfCliente,
-        Veiculo = $"{l.Veiculo.Marca} {l.Veiculo.Modelo}",
-        PlacaVeiculo = l.Veiculo.Placa,
-        RegistradoPor = l.Usuario.Nome,
-        DataInicio = l.DataInicio,
-        DataDevolucaoPrevista = l.DataDevolucaoPrevista,
-        DataDevolucaoReal = l.DataDevolucaoReal,
-        Status = l.Status.ToString(),
-        EnderecoCliente = l.EnderecoCliente,
-        CriadoEm = l.CriadoEm
-    };
+        var endCompleto = string.Join(", ",
+            new[] { l.EnderecoRua, l.EnderecoBairro, l.EnderecoCidade, l.EnderecoEstado }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return new LocacaoResponseDto
+        {
+            Id = l.Id,
+            NomeCliente = l.NomeCliente,
+            CpfCliente = l.CpfCliente,
+            EmailCliente = l.EmailCliente,
+            EnderecoCompleto = endCompleto,
+            Veiculo = $"{l.Veiculo.Marca} {l.Veiculo.Modelo}",
+            PlacaVeiculo = l.Veiculo.Placa,
+            RegistradoPor = l.Usuario.Nome,
+            DataInicio = l.DataInicio,
+            DataDevolucaoPrevista = l.DataDevolucaoPrevista,
+            DataDevolucaoReal = l.DataDevolucaoReal,
+            Status = l.Status.ToString(),
+            CriadoEm = l.CriadoEm
+        };
+    }
 }

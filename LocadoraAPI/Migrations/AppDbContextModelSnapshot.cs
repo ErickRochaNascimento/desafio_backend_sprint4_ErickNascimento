@@ -47,7 +47,23 @@ namespace LocadoraAPI.Migrations
                     b.Property<DateTime>("DataInicio")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("EnderecoCliente")
+                    b.Property<string>("EmailCliente")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EnderecoBairro")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EnderecoCidade")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EnderecoEstado")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EnderecoRua")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
@@ -132,7 +148,7 @@ namespace LocadoraAPI.Migrations
                             Nome = "Administrador",
                             Perfil = "Administrador",
                             PrimeiroAcesso = false,
-                            SenhaHash = "$2a$11$j80ZMX6W69sSrL/gl9sWYueJBlnTMXL7MY9yvFIDT/U0wZcTyVz7m"
+                            SenhaHash = "$2a$11$noUPWPZ9kC4DJlJrbL2JCuPxurYPb4YkmJlBsClVoja8c41jOveEe"
                         });
                 });
 
