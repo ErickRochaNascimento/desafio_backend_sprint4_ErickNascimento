@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clientes — Locadora</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f0f2f5;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar"></div>
+
+    <div class="container py-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="fw-bold mb-0">👤 Clientes</h4>
+        </div>
+
+        <!-- Filtros -->
+        <div class="d-flex gap-2 mb-3">
+            <button class="btn btn-sm btn-outline-secondary active"
+                    onclick="filtrar('')" id="f-todos">
+                Todos
+            </button>
+            <button class="btn btn-sm btn-outline-primary"
+                    onclick="filtrar('emlocacao')" id="f-em">
+                Em locação
+            </button>
+            <button class="btn btn-sm btn-outline-success"
+                    onclick="filtrar('historico')" id="f-hist">
+                Já locaram
+            </button>
+        </div>
+
+        <!-- Busca -->
+        <div class="mb-3">
+            <input type="text" id="busca" class="form-control"
+                   placeholder="Buscar por nome ou CPF..."
+                   oninput="filtrarTabela()">
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Nome</th>
+                            <th>CPF</th>
+                            <th>Endereço</th>
+                            <th>Total de locações</th>
+                            <th>Última locação</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela">
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                Carregando...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/app.js"></script>
+    <script>
+        checkAuth();
+        renderNavbar('clientes');
+
+        let filtroAtual = '';
+
+        async function carregarClientes(filtro = '') {
+            const url = filtro
+                ? `${API}/clientes?filtro=${filtro}`
+                : `${API}/clientes`;
+
+            const res  = await fetch(url, { headers: getHeaders() });
+            const data = await res.json();
+            renderTabela(data);
+        }
+
+        function renderTabela(data) {
+            const tbody = document.getElementById('tabela');
+
+            if (!data.length) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            Nenhum cliente encontrado.
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.map(c => `
+                <tr>
+                    <td><strong>${c.nome}</strong></td>
+                    <td>${formatarCpf(c.cpf)}</td>
+                    <td>${c.endereco || '<span class="text-muted">—</span>'}</td>
+                    <td>
+                        <span class="badge bg-secondary">${c.totalLocacoes}</span>
+                    </td>
+                    <td>${new Date(c.ultimaLocacao).toLocaleDateString('pt-BR')}</td>
+                    <td>
+                        ${c.emLocacao
+                            ? '<span class="badge bg-primary">Em locação</span>'
+                            : '<span class="badge bg-success">Livre</span>'}
+                    </td>
+                </tr>`).join('');
+        }
+
+        function filtrar(filtro) {
+            filtroAtual = filtro;
+            document.querySelectorAll('[id^="f-"]')
+                .forEach(b => b.classList.remove('active'));
+
+            const ids = {
+                '':          'f-todos',
+                'emlocacao': 'f-em',
+                'historico': 'f-hist'
+            };
+            document.getElementById(ids[filtro])?.classList.add('active');
+            carregarClientes(filtro);
+        }
+
+        function filtrarTabela() {
+            const termo = document.getElementById('busca').value.toLowerCase();
+            document.querySelectorAll('#tabela tr').forEach(linha => {
+                linha.style.display =
+                    linha.textContent.toLowerCase().includes(termo) ? '' : 'none';
+            });
+        }
+
+        function formatarCpf(cpf) {
+            if (!cpf || cpf.length !== 11) return cpf;
+            return cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+        }
+
+        carregarClientes();
+    </script>
+</body>
+</html>

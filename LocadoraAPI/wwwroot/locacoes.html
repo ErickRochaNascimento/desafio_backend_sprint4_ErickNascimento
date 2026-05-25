@@ -83,6 +83,11 @@
                             <input type="text" id="cpfCliente" class="form-control" placeholder="000.000.000-00">
                         </div>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Endereço do cliente</label>
+                        <input type="text" id="enderecoCliente" class="form-control"
+                               placeholder="Rua, número, bairro, cidade">
+                    </div>
                     <div class="row g-2 mt-1">
                         <div class="col-6">
                             <label class="form-label">Data início</label>
@@ -217,6 +222,7 @@
                 veiculoId: parseInt(veiculoId),
                 nomeCliente: document.getElementById('nomeCliente').value.trim(),
                 cpfCliente: document.getElementById('cpfCliente').value.trim(),
+                enderecoCliente: document.getElementById('enderecoCliente').value.trim(),
                 dataInicio: dataInicioStr,
                 dataDevolucaoPrevista: dataDevolucaoStr
             };

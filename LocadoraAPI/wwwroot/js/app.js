@@ -47,6 +47,9 @@ function renderNavbar(paginaAtiva) {
                         <li class="nav-item">
                             <a class="nav-link ${paginaAtiva === 'locacoes' ? 'active' : ''}" href="/locacoes.html">Locações</a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link ${paginaAtiva === 'clientes' ? 'active' : ''}" href="/clientes.html">Clientes</a>
+                        </li>
                         ${isAdmin ? `
                         <li class="nav-item">
                             <a class="nav-link ${paginaAtiva === 'funcionarios' ? 'active' : ''}" href="/funcionarios.html">Funcionários</a>

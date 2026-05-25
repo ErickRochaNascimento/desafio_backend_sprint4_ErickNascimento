@@ -7,4 +7,5 @@ public class CreateLocacaoDto
     public string CpfCliente { get; set; } = string.Empty;
     public DateTime DataInicio { get; set; }
     public DateTime DataDevolucaoPrevista { get; set; }
+    public string EnderecoCliente { get; set; } = string.Empty;
 }

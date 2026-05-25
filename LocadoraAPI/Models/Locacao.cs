@@ -14,6 +14,7 @@ public class Locacao
 
     public string NomeCliente { get; set; } = string.Empty;
     public string CpfCliente { get; set; } = string.Empty;
+    public string EnderecoCliente { get; set; } = string.Empty;
 
     public DateTime DataInicio { get; set; }
     public DateTime DataDevolucaoPrevista { get; set; }
@@ -21,4 +22,5 @@ public class Locacao
 
     public StatusLocacao Status { get; set; } = StatusLocacao.Pendente;
     public DateTime CriadoEm { get; set; } = DateTime.UtcNow;
+
 }

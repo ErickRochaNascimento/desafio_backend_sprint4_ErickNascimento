@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 3,
   "targets": {
     "net8.0": {
       "Azure.Core/1.38.0": {
@@ -4211,23 +4211,23 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\er339\\.nuget\\packages\\": {},
+    "C:\\Users\\023.938041.SENAICIMATEC\\.nuget\\packages\\": {},
     "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\er339\\source\\repos\\ErickRochaNascimento\\desafio_backend_sprint4_ErickNascimento\\LocadoraAPI\\LocadoraAPI.csproj",
+      "projectUniqueName": "C:\\Users\\023.938041.SENAICIMATEC\\source\\repos\\ErickRochaNascimento\\desafio_backend_sprint4_ErickNascimento\\LocadoraAPI\\LocadoraAPI.csproj",
       "projectName": "LocadoraAPI",
-      "projectPath": "C:\\Users\\er339\\source\\repos\\ErickRochaNascimento\\desafio_backend_sprint4_ErickNascimento\\LocadoraAPI\\LocadoraAPI.csproj",
-      "packagesPath": "C:\\Users\\er339\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\er339\\source\\repos\\ErickRochaNascimento\\desafio_backend_sprint4_ErickNascimento\\LocadoraAPI\\obj\\",
+      "projectPath": "C:\\Users\\023.938041.SENAICIMATEC\\source\\repos\\ErickRochaNascimento\\desafio_backend_sprint4_ErickNascimento\\LocadoraAPI\\LocadoraAPI.csproj",
+      "packagesPath": "C:\\Users\\023.938041.SENAICIMATEC\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\023.938041.SENAICIMATEC\\source\\repos\\ErickRochaNascimento\\desafio_backend_sprint4_ErickNascimento\\LocadoraAPI\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
       ],
       "configFilePaths": [
-        "C:\\Users\\er339\\AppData\\Roaming\\NuGet\\NuGet.Config",
+        "C:\\Users\\023.938041.SENAICIMATEC\\AppData\\Roaming\\NuGet\\NuGet.Config",
         "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
         "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
       ],
@@ -4241,7 +4241,6 @@
       },
       "frameworks": {
         "net8.0": {
-          "framework": "net8.0",
           "targetAlias": "net8.0",
           "projectReferences": {}
         }
@@ -4256,11 +4255,10 @@
         "auditLevel": "low",
         "auditMode": "direct"
       },
-      "SdkAnalysisLevel": "10.0.300"
+      "SdkAnalysisLevel": "10.0.200"
     },
     "frameworks": {
       "net8.0": {
-        "framework": "net8.0",
         "targetAlias": "net8.0",
         "dependencies": {
           "BCrypt.Net-Next": {
@@ -4311,7 +4309,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.300/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.201/PortableRuntimeIdentifierGraph.json"
       }
     }
   }

@@ -47,6 +47,10 @@ namespace LocadoraAPI.Migrations
                     b.Property<DateTime>("DataInicio")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("EnderecoCliente")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("NomeCliente")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -128,7 +132,7 @@ namespace LocadoraAPI.Migrations
                             Nome = "Administrador",
                             Perfil = "Administrador",
                             PrimeiroAcesso = false,
-                            SenhaHash = "$2a$11$I8f3DDQl8Ql4TQ/IbJEkTuT3ap0NfKrfNi/s7LlDCM6wPuQHIicDy"
+                            SenhaHash = "$2a$11$j80ZMX6W69sSrL/gl9sWYueJBlnTMXL7MY9yvFIDT/U0wZcTyVz7m"
                         });
                 });
 

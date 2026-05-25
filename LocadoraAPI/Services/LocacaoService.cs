@@ -58,6 +58,7 @@ public class LocacaoService : ILocacaoService
             UsuarioId = usuarioId,
             NomeCliente = dto.NomeCliente,
             CpfCliente = dto.CpfCliente.Replace(".", "").Replace("-", ""),
+            EnderecoCliente = dto.EnderecoCliente,
             DataInicio = dto.DataInicio,
             DataDevolucaoPrevista = dto.DataDevolucaoPrevista,
             Status = StatusLocacao.EmAndamento
@@ -143,6 +144,7 @@ public class LocacaoService : ILocacaoService
         DataDevolucaoPrevista = l.DataDevolucaoPrevista,
         DataDevolucaoReal = l.DataDevolucaoReal,
         Status = l.Status.ToString(),
+        EnderecoCliente = l.EnderecoCliente,
         CriadoEm = l.CriadoEm
     };
 }
