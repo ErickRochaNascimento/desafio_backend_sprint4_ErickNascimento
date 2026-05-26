@@ -73,14 +73,12 @@ function renderNavbar(paginaAtiva) {
     const isAdmin = getPerfil() === 'Administrador';
 
     document.getElementById('navbar').innerHTML = `
-        <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <nav class="navbar navbar-expand-lg navbar-dark bg-dark"">
             <div class="container">
 <a class="navbar-brand fw-bold d-flex align-items-center" href="/dashboard.html">
-	                    <div class="bg-light rounded-circle me-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; overflow: hidden;">
-	                        <!-- <img src="/img/logo-small.png" alt="Logo" style="max-width: 80%;"> -->
-	                        <small class="text-dark" style="font-size: 10px;">Logo</small>
+	                    <div  style="width: 50px; height: 50px; overflow: hidden;">
+	                        <img src="/img/logo-pequena.png" alt="Logo" style="max-width: 100%; border-radius: 50%;">
 	                    </div>
-	                    Locadora
 	                </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
                     <span class="navbar-toggler-icon"></span>
