@@ -12,6 +12,7 @@ using Microsoft.OpenApi.Models;
 // ESSA É A LINHA QUE ESTAVA FALTANDO:
 var builder = WebApplication.CreateBuilder(args);
 
+
 // ── 1. Banco de Dados ──────────────────────────────────────────
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(

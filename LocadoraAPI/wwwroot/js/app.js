@@ -20,39 +20,42 @@ function checkAuth() {
 
 // Interceptor global para tratar erros de autenticação
 async function fetchWithAuth(url, options = {}) {
-    try {
-        const headers = {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${getToken()}`,
-            ...options.headers
-        };
+    const token = getToken();
+    if (!token) {
+        logout();
+        return null;
+    }
 
+    const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        ...options.headers
+    };
+
+    try {
         const response = await fetch(url, { ...options, headers });
 
+        // Se for 401 (Não autorizado), limpa a sessão e vai para o login
         if (response.status === 401) {
-            console.error("Sessão expirada. Redirecionando para login...");
             logout();
             return null;
         }
 
+        // Se for 403 (Proibido), verifica se é o caso do primeiro acesso pendente
         if (response.status === 403) {
-            // Clonamos a resposta para poder ler o corpo sem "consumi-lo"
             const clone = response.clone();
             try {
                 const data = await clone.json();
                 if (data.redirecionarPara) {
-                    console.warn("Acesso bloqueado:", data.mensagem);
                     window.location.href = '/alterar-senha.html?primeiro=true';
                     return null;
                 }
-            } catch (e) {
-                // Se não for JSON ou não tiver redirecionarPara, apenas segue o fluxo
-            }
+            } catch (e) { /* Segue o fluxo se não for JSON de redirecionamento */ }
         }
 
         return response;
     } catch (error) {
-        console.error("Erro na requisição fetchWithAuth:", error);
+        console.error("Erro na requisição:", error);
         return null;
     }
 }
