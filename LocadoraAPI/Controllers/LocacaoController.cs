@@ -113,4 +113,12 @@ public class LocacaoController : ControllerBase
             return BadRequest(new { mensagem = ex.Message });
         }
     }
+
+    [HttpGet("buscar")]
+    public async Task<IActionResult> Buscar([FromQuery] string? nomeCliente, [FromQuery] string? cpfCliente, [FromQuery] string? placaVeiculo, [FromQuery] string? modeloVeiculo, [FromQuery] string? marcaVeiculo)
+    {
+        var locacoes = await _locacaoService.BuscarAsync(nomeCliente, cpfCliente, placaVeiculo, modeloVeiculo, marcaVeiculo);
+        return Ok(locacoes);
+    }
+
 }

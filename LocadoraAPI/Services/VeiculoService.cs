@@ -114,6 +114,21 @@ public class VeiculoService : IVeiculoService
         return ToDto(veiculo);
     }
 
+    public async Task<List<VeiculoResponseDto>> BuscarAsync(string? termo, string? status)
+    {
+        var query = _context.Veiculos.AsQueryable();
+        if (!string.IsNullOrEmpty(status) && Enum.TryParse<StatusVeiculo>(status, true, out var statusEnum))
+            query = query.Where(v => v.Status == statusEnum);
+
+        if (!string.IsNullOrWhiteSpace(termo))
+        {
+            var termoLimpo = termo.Trim().ToUpper().Replace("-", "");
+            query = query.Where(v => v.Placa.Contains(termoLimpo) || v.Modelo.ToUpper().Contains(termo.ToUpper()) || v.Marca.ToUpper().Contains(termo.ToUpper()));
+        }
+        return await query.Select(v => ToDto(v)).ToListAsync();
+    }
+
+
 
     private static VeiculoResponseDto ToDto(Veiculo v) => new()
     {

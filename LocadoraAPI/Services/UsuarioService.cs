@@ -104,6 +104,22 @@ public class UsuarioService : IUsuarioService
         return true;
     }
 
+    public async Task<UsuarioResponseDto?> AtualizarEmailAsync(int id, AtualizarEmailDto dto)
+    {
+        var usuario = await _context.Usuarios.FindAsync(id);
+        if (usuario is null) return null;
+
+        if (string.IsNullOrWhiteSpace(dto.Email) || !dto.Email.Contains("@") || !dto.Email.Contains("."))
+            throw new InvalidOperationException("E-mail inválido.");
+
+        var emailJaExiste = await _context.Usuarios.AnyAsync(u => u.Email == dto.Email && u.Id != id);
+        if (emailJaExiste) throw new InvalidOperationException("Este e-mail já está cadastrado.");
+
+        usuario.Email = dto.Email;
+        await _context.SaveChangesAsync();
+        return ToDto(usuario);
+    }
+
     private static UsuarioResponseDto ToDto(Usuario u) => new()
     {
         Id = u.Id,

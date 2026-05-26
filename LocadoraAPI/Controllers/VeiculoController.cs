@@ -103,4 +103,13 @@ public class VeiculoController : ControllerBase
             return BadRequest(new { mensagem = ex.Message });
         }
     }
+
+    [HttpGet("buscar")]
+    public async Task<IActionResult> Buscar([FromQuery] string? termo, [FromQuery] string? status)
+    {
+        if (string.IsNullOrWhiteSpace(termo)) return BadRequest(new { mensagem = "Informe um termo." });
+        var veiculos = await _veiculoService.BuscarAsync(termo, status);
+        return Ok(veiculos);
+    }
+
 }

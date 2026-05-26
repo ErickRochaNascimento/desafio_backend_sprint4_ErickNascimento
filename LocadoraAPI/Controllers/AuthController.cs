@@ -49,4 +49,21 @@ public class AuthController : ControllerBase
             token = novoToken
         });
     }
+
+    [Authorize]
+    [HttpPut("atualizar-email")]
+    public async Task<IActionResult> AtualizarEmail([FromBody] AtualizarEmailDto dto)
+    {
+        var usuarioId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+        try
+        {
+            var usuario = await _usuarioService.AtualizarEmailAsync(usuarioId, dto);
+            return Ok(new { mensagem = "E-mail atualizado com sucesso.", usuario });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensagem = ex.Message });
+        }
+    }
+
 }

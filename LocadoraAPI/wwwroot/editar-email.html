@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Editar E-mail - Locadora</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #f0f2f5;
+        }
+
+        .form-container {
+            max-width: 500px;
+            margin: 50px auto;
+        }
+    </style>
+</head>
+<body>
+    <div id="navbar"></div>
+    <div class="container">
+        <div class="form-container">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-5">
+                    <h4 class="fw-bold mb-4">Editar E-mail</h4>
+                    <div id="alerta" class="alert d-none"></div>
+                    <form onsubmit="salvarEmail(event )">
+                        <div class="mb-3">
+                            <label class="form-label">Novo E-mail</label>
+                            <input type="email" id="novoEmail" class="form-control" required>
+                        </div>
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-dark">Atualizar E-mail</button>
+                            <a href="/dashboard.html" class="btn btn-outline-secondary">Cancelar</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/app.js"></script>
+    <script>
+        checkAuth( );
+        renderNavbar('');
+        async function salvarEmail(event) {
+            event.preventDefault();
+            const novoEmail = document.getElementById('novoEmail').value.trim();
+            const alerta = document.getElementById('alerta');
+            const res = await fetchWithAuth(`${API}/auth/atualizar-email`, {
+                method: 'PUT',
+                body: JSON.stringify({ email: novoEmail })
+            });
+            if (!res) return;
+            if (!res.ok) {
+                const data = await res.json();
+                alerta.textContent = data.mensagem || 'Erro ao atualizar e-mail.';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+            alerta.textContent = 'E-mail atualizado com sucesso!';
+            alerta.className = 'alert alert-success';
+            alerta.classList.remove('d-none');
+            setTimeout(() => { window.location.href = '/dashboard.html'; }, 2000);
+        }
+    </script>
+</body>
+</html>

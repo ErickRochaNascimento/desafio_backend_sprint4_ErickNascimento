@@ -8,5 +8,6 @@ public interface IUsuarioService
     Task<UsuarioResponseDto?> BuscarPorIdAsync(int id);
     Task<UsuarioResponseDto> CriarAsync(CreateUsuarioDto dto);
     Task<UsuarioResponseDto?> AtualizarAsync(int id, UpdateUsuarioDto dto);
+    Task<UsuarioResponseDto?> AtualizarEmailAsync(int id, AtualizarEmailDto dto);
     Task<bool> ExcluirAsync(int id);
 }

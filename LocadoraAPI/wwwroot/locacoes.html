@@ -50,6 +50,13 @@
             <button class="btn btn-sm btn-outline-danger" onclick="filtrar('Cancelada')" id="f-cancelada">Canceladas</button>
         </div>
 
+        <div class="row g-2 mb-3">
+            <div class="col-md-3"><input type="text" id="bNome" class="form-control" placeholder="Nome..." oninput="buscar()"></div>
+            <div class="col-md-3"><input type="text" id="bCpf" class="form-control" placeholder="CPF..." oninput="buscar()"></div>
+            <div class="col-md-3"><input type="text" id="bPlaca" class="form-control" placeholder="Placa..." oninput="buscar()"></div>
+            <div class="col-md-3"><input type="text" id="bMarca" class="form-control" placeholder="Marca/Modelo..." oninput="buscar()"></div>
+        </div>
+
         <div id="alerta" class="alert d-none"></div>
 
         <div class="card border-0 shadow-sm">
@@ -528,6 +535,16 @@
 
             carregarVeiculosDisponiveis();
         });
+
+        async function buscar() {
+            const p = new URLSearchParams();
+            ['bNome', 'bCpf', 'bPlaca', 'bMarca'].forEach(id => {
+                const val = document.getElementById(id).value;
+                if (val) p.append(id.substring(1).toLowerCase(), val);
+            });
+            const res = await fetchWithAuth(`${API}/locacoes/buscar?${p.toString()}`);
+            if (res) { locacoesOriginais = await res.json(); renderizarTabela(); }
+        }
 
         carregarLocacoes();
     </script>
