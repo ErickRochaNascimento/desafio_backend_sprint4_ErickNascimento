@@ -13,9 +13,9 @@
     <div class="container py-4">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h4 class="fw-bold mb-0">Funcionários</h4>
-            <button class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#modalNovoFuncionario">
-                + Novo Funcionário
-            </button>
+<button id="btnNovoFuncionario" class="btn btn-dark d-none" data-bs-toggle="modal" data-bs-target="#modalNovoFuncionario">
+	                + Novo Funcionário
+	            </button>
         </div>
 
         <div class="mb-3">
@@ -76,7 +76,7 @@
                             <option value="Funcionario" selected>Funcionário</option>
                             <option value="Administrador">Administrador</option>
                         </select>
-                        <small class="text-muted">Nota: Apenas o administrador mestre pode criar funcionários.</small>
+                        <small class="text-muted">Nota: Apenas o administrador mestre pode criar usuarios.</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -93,6 +93,22 @@
         checkAuth();
         checkAdmin();
         renderNavbar('funcionarios');
+        
+        // Só mostra o botão de novo funcionário se for o admin inicial (ID 1)
+        // Precisamos do ID do usuário, que pode ser extraído do token se necessário,
+        // mas por simplicidade e segurança, o backend já bloqueia. 
+        // Vamos checar se o perfil é Admin e se o nome/email condiz com o admin mestre ou apenas liberar via lógica de ID.
+        
+        function checkMestre() {
+            const token = getToken();
+            if (!token) return;
+            const payload = JSON.parse(atob(token.split('.')[1]));
+            const userId = payload["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"];
+            if (userId === "1") {
+                document.getElementById('btnNovoFuncionario').classList.remove('d-none');
+            }
+        }
+        checkMestre();
 
         async function carregarFuncionarios() {
             const res = await fetchWithAuth(`${API}/usuarios`);
@@ -169,7 +185,7 @@
 
             const alertaPrincipal = document.getElementById('alerta');
             alertaPrincipal.innerHTML = `
-                    ✅ Funcionário <strong>${data.usuario.nome}</strong> criado!
+                    Funcionário <strong>${data.usuario.nome}</strong> criado!
                     Senha inicial: <strong>${data.senhaInicial}</strong>
                 `;
             alertaPrincipal.className = 'alert alert-success';

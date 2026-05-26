@@ -47,9 +47,9 @@ public class UsuarioController : ControllerBase
 
             var usuarioIdLogado = int.Parse(claimId.Value);
 
-            if (usuarioIdLogado != 1 && dto.Perfil.Equals("Funcionario", StringComparison.OrdinalIgnoreCase))
+            if (usuarioIdLogado != 1)
             {
-                return BadRequest(new { mensagem = "Apenas o administrador mestre pode criar contas de funcionários." });
+                return BadRequest(new { mensagem = "Apenas o administrador mestre pode criar novos usuários." });
             }
 
             var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");

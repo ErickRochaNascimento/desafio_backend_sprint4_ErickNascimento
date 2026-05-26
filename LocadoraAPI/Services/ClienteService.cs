@@ -51,7 +51,7 @@ public class ClienteService : IClienteService
             .ToList();
     }
 
-    public async Task<bool> AtualizarEmailAsync(string cpf, AtualizarClienteDto dto)
+    public async Task<bool> AtualizarDadosAsync(string cpf, AtualizarClienteDto dto)
     {
         if (!dto.Email.Contains("@") || !dto.Email.Contains("."))
         {
@@ -67,10 +67,21 @@ public class ClienteService : IClienteService
         if (!locacoes.Any()) return false;
 
         foreach (var loc in locacoes)
+        {
             loc.EmailCliente = dto.Email;
+            if (!string.IsNullOrWhiteSpace(dto.Rua)) loc.EnderecoRua = dto.Rua;
+            if (!string.IsNullOrWhiteSpace(dto.Bairro)) loc.EnderecoBairro = dto.Bairro;
+            if (!string.IsNullOrWhiteSpace(dto.Cidade)) loc.EnderecoCidade = dto.Cidade;
+            if (!string.IsNullOrWhiteSpace(dto.Estado)) loc.EnderecoEstado = dto.Estado;
+        }
 
         await _context.SaveChangesAsync();
         return true;
+    }
+
+    public async Task<bool> AtualizarEmailAsync(string cpf, AtualizarClienteDto dto)
+    {
+        return await AtualizarDadosAsync(cpf, dto);
     }
 
     private static ClienteResponseDto ToDto(

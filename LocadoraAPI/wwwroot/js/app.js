@@ -18,7 +18,7 @@ function checkAuth() {
     }
 }
 
-// Interceptor global para tratar erros de autenticação
+// Interceptor global para tratar erros de autenticacao
 async function fetchWithAuth(url, options = {}) {
     const token = getToken();
     if (!token) {
@@ -35,13 +35,13 @@ async function fetchWithAuth(url, options = {}) {
     try {
         const response = await fetch(url, { ...options, headers });
 
-        // Se for 401 (Não autorizado), limpa a sessão e vai para o login
+        // Se for 401 (Nao autorizado), limpa a sessao e vai para o login
         if (response.status === 401) {
             logout();
             return null;
         }
 
-        // Se for 403 (Proibido), verifica se é o caso do primeiro acesso pendente
+        // Se for 403 (Proibido), verifica se e o caso do primeiro acesso pendente
         if (response.status === 403) {
             const clone = response.clone();
             try {
@@ -55,7 +55,7 @@ async function fetchWithAuth(url, options = {}) {
 
         return response;
     } catch (error) {
-        console.error("Erro na requisição:", error);
+        console.error("Erro na requisicao:", error);
         return null;
     }
 }
@@ -75,9 +75,13 @@ function renderNavbar(paginaAtiva) {
     document.getElementById('navbar').innerHTML = `
         <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
             <div class="container">
-                <a class="navbar-brand fw-bold" href="/dashboard.html">
-                    Locadora
-                </a>
+<a class="navbar-brand fw-bold d-flex align-items-center" href="/dashboard.html">
+	                    <div class="bg-light rounded-circle me-2 d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; overflow: hidden;">
+	                        <!-- <img src="/img/logo-small.png" alt="Logo" style="max-width: 80%;"> -->
+	                        <small class="text-dark" style="font-size: 10px;">Logo</small>
+	                    </div>
+	                    Locadora
+	                </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
                     <span class="navbar-toggler-icon"></span>
                 </button>
@@ -105,7 +109,7 @@ function renderNavbar(paginaAtiva) {
                             <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
                                  ${getNome()}
                                 <span class="badge ${isAdmin ? 'bg-danger' : 'bg-secondary'} ms-1">
-                                    ${isAdmin ? 'Admin' : 'Funcionário'}
+                                    ${isAdmin ? 'Admin' : 'Funcionario'}
                                 </span>
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end">

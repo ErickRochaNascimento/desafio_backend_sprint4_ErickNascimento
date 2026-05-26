@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Alterar Senha — Locadora</title>
+    <title>Alterar Senha - Locadora</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body {
@@ -110,15 +110,22 @@
 
                 const data = await res.json();
 
-                // Atualiza apenas o token, mantendo os outros dados
+                // Limpa tudo e salva o novo token para garantir que não haja lixo de sessão
+                const nome = localStorage.getItem('nome');
+                const perfil = localStorage.getItem('perfil');
+                localStorage.clear();
                 localStorage.setItem('token', data.token);
+                localStorage.setItem('nome', nome);
+                localStorage.setItem('perfil', perfil);
 
                 alerta.textContent = 'Senha alterada com sucesso! Redirecionando...';
                 alerta.className = 'alert alert-success';
                 alerta.classList.remove('d-none');
 
-                // Redireciona imediatamente para evitar que requisições paralelas usem o token antigo
-                window.location.href = '/dashboard.html';
+                // Pequeno delay para garantir a escrita no disco antes do redirect
+                setTimeout(() => {
+                    window.location.replace('/dashboard.html');
+                }, 1000);
 
             } catch (e) {
                 alerta.textContent = 'Erro ao conectar com o servidor.';

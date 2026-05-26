@@ -34,15 +34,23 @@ public class ClienteController : ControllerBase
         return Ok(clientes);
     }
 
-    [HttpPut("{cpf}/email")]
-    public async Task<IActionResult> AtualizarEmail(
+    [HttpPut("{cpf}/dados")]
+    public async Task<IActionResult> AtualizarDados(
         string cpf, [FromBody] AtualizarClienteDto dto)
     {
-        var sucesso = await _clienteService.AtualizarEmailAsync(cpf, dto);
+        var sucesso = await _clienteService.AtualizarDadosAsync(cpf, dto);
 
         if (!sucesso)
             return NotFound(new { mensagem = "Cliente não encontrado." });
 
-        return Ok(new { mensagem = "E-mail atualizado com sucesso." });
+        return Ok(new { mensagem = "Dados do cliente atualizados com sucesso." });
+    }
+
+    [HttpPut("{cpf}/email")]
+    [Obsolete("Use AtualizarDados")]
+    public async Task<IActionResult> AtualizarEmail(
+        string cpf, [FromBody] AtualizarClienteDto dto)
+    {
+        return await AtualizarDados(cpf, dto);
     }
 }

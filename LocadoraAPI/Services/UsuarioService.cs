@@ -44,11 +44,21 @@ public class UsuarioService : IUsuarioService
             throw new InvalidOperationException("O CPF informado é inválido.");
         }
 
-        // 3. Limpeza e Senha
         var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");
+
+        // 3. Checar se já existe CPF ou E-mail
+        var jaExiste = await _context.Usuarios
+            .AnyAsync(u => u.Cpf == cpfLimpo || u.Email == dto.Email);
+
+        if (jaExiste)
+        {
+            throw new InvalidOperationException("Já existe um usuário cadastrado com este CPF ou E-mail.");
+        }
+
+        // 4. Limpeza e Senha
         var senhaInicial = cpfLimpo.Substring(0, 6);
 
-        // 4. Determinar Perfil
+        // 5. Determinar Perfil
         if (!Enum.TryParse<PerfilUsuario>(dto.Perfil, true, out var perfilEnum))
         {
             perfilEnum = PerfilUsuario.Funcionario;

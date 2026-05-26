@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Clientes — Locadora</title>
+    <title>Clientes - Locadora</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body {
@@ -15,7 +15,7 @@
     <div id="navbar"></div>
 
     <div class="container py-4">
-        <h4 class="fw-bold mb-4">👤 Clientes</h4>
+        <h4 class="fw-bold mb-4">Clientes</h4>
 
         <div class="d-flex flex-wrap gap-2 mb-3">
             <button class="btn btn-sm btn-outline-secondary active" onclick="filtrar('')" id="f-todos">Todos</button>
@@ -54,27 +54,75 @@
         </div>
     </div>
 
-    <!-- Modal editar e-mail -->
-    <div class="modal fade" id="modalEmail" tabindex="-1">
+    <!-- Modal editar dados -->
+    <div class="modal fade" id="modalDados" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Editar E-mail do Cliente</h5>
+                    <h5 class="modal-title">Editar Dados do Cliente</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <div id="alertaModalEmail" class="alert d-none"></div>
+                    <div id="alertaModal" class="alert d-none"></div>
                     <p class="text-muted small mb-3">
                         Cliente: <strong id="nomeClienteModal"></strong>
                     </p>
-                    <label class="form-label">Novo e-mail</label>
-                    <input type="email" id="novoEmail" class="form-control"
-                           placeholder="novo@email.com">
+                    <div class="mb-3">
+                        <label class="form-label">E-mail</label>
+                        <input type="email" id="editEmail" class="form-control">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Rua</label>
+                        <input type="text" id="editRua" class="form-control">
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Bairro</label>
+                            <input type="text" id="editBairro" class="form-control">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Cidade</label>
+                            <input type="text" id="editCidade" class="form-control">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Estado</label>
+                        <select id="editEstado" class="form-select">
+                            <option value="">Selecione...</option>
+                            <option value="AC">Acre</option>
+                            <option value="AL">Alagoas</option>
+                            <option value="AP">Amapá</option>
+                            <option value="AM">Amazonas</option>
+                            <option value="BA">Bahia</option>
+                            <option value="CE">Ceará</option>
+                            <option value="DF">Distrito Federal</option>
+                            <option value="ES">Espírito Santo</option>
+                            <option value="GO">Goiás</option>
+                            <option value="MA">Maranhão</option>
+                            <option value="MT">Mato Grosso</option>
+                            <option value="MS">Mato Grosso do Sul</option>
+                            <option value="MG">Minas Gerais</option>
+                            <option value="PA">Pará</option>
+                            <option value="PB">Paraíba</option>
+                            <option value="PR">Paraná</option>
+                            <option value="PE">Pernambuco</option>
+                            <option value="PI">Piauí</option>
+                            <option value="RJ">Rio de Janeiro</option>
+                            <option value="RN">Rio Grande do Norte</option>
+                            <option value="RS">Rio Grande do Sul</option>
+                            <option value="RO">Rondônia</option>
+                            <option value="RR">Roraima</option>
+                            <option value="SC">Santa Catarina</option>
+                            <option value="SP">São Paulo</option>
+                            <option value="SE">Sergipe</option>
+                            <option value="TO">Tocantins</option>
+                        </select>
+                    </div>
                     <input type="hidden" id="cpfClienteModal">
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button class="btn btn-dark" onclick="salvarEmail()">Salvar</button>
+                    <button class="btn btn-dark" onclick="salvarDados()">Salvar Alterações</button>
                 </div>
             </div>
         </div>
@@ -123,8 +171,8 @@
                     : '<span class="badge bg-success">Livre</span>'}</td>
                     <td>
                         <button class="btn btn-sm btn-outline-secondary"
-                            onclick="abrirModalEmail('${c.cpf}', '${c.nome}', '${c.email || ''}')">
-                            Editar e-mail
+                            onclick="abrirModalDados('${c.cpf}', '${c.nome}', '${c.email || ''}', '${c.enderecoRua || ''}', '${c.enderecoBairro || ''}', '${c.enderecoCidade || ''}', '${c.enderecoEstado || ''}')">
+                            Editar
                         </button>
                     </td>
                 </tr>`).join('');
@@ -145,18 +193,27 @@
             });
         }
 
-        function abrirModalEmail(cpf, nome, emailAtual) {
+        function abrirModalDados(cpf, nome, email, rua, bairro, cidade, estado) {
             document.getElementById('cpfClienteModal').value = cpf;
             document.getElementById('nomeClienteModal').textContent = nome;
-            document.getElementById('novoEmail').value = emailAtual;
-            document.getElementById('alertaModalEmail').classList.add('d-none');
-            new bootstrap.Modal(document.getElementById('modalEmail')).show();
+            document.getElementById('editEmail').value = email;
+            document.getElementById('editRua').value = rua;
+            document.getElementById('editBairro').value = bairro;
+            document.getElementById('editCidade').value = cidade;
+            document.getElementById('editEstado').value = estado;
+            
+            document.getElementById('alertaModal').classList.add('d-none');
+            new bootstrap.Modal(document.getElementById('modalDados')).show();
         }
 
-        async function salvarEmail() {
+        async function salvarDados() {
             const cpf = document.getElementById('cpfClienteModal').value;
-            const email = document.getElementById('novoEmail').value.trim();
-            const alerta = document.getElementById('alertaModalEmail');
+            const email = document.getElementById('editEmail').value.trim();
+            const rua = document.getElementById('editRua').value.trim();
+            const bairro = document.getElementById('editBairro').value.trim();
+            const cidade = document.getElementById('editCidade').value.trim();
+            const estado = document.getElementById('editEstado').value;
+            const alerta = document.getElementById('alertaModal');
 
             if (!email) {
                 alerta.textContent = 'Informe um e-mail.';
@@ -165,30 +222,23 @@
                 return;
             }
 
-            if (!email.includes('@') || !email.includes('.')) {
-                alerta.textContent = 'E-mail inválido. Deve conter "@" e "."';
-                alerta.className = 'alert alert-danger';
-                alerta.classList.remove('d-none');
-                return;
-            }
-
-            const res = await fetchWithAuth(`${API}/clientes/${cpf}/email`, {
+            const res = await fetchWithAuth(`${API}/clientes/${cpf}/dados`, {
                 method: 'PUT',
-                body: JSON.stringify({ email })
+                body: JSON.stringify({ email, rua, bairro, cidade, estado })
             });
             if (!res) return;
 
             if (!res.ok) {
-                alerta.textContent = 'Erro ao atualizar e-mail.';
+                alerta.textContent = 'Erro ao atualizar dados.';
                 alerta.className = 'alert alert-danger';
                 alerta.classList.remove('d-none');
                 return;
             }
 
-            bootstrap.Modal.getInstance(document.getElementById('modalEmail')).hide();
+            bootstrap.Modal.getInstance(document.getElementById('modalDados')).hide();
 
             const alertaP = document.getElementById('alerta');
-            alertaP.textContent = 'E-mail atualizado com sucesso!';
+            alertaP.textContent = 'Dados do cliente atualizados com sucesso!';
             alertaP.className = 'alert alert-success';
             alertaP.classList.remove('d-none');
             setTimeout(() => alertaP.classList.add('d-none'), 3000);
