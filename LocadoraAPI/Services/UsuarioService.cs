@@ -20,7 +20,6 @@ public class UsuarioService : IUsuarioService
     public async Task<List<UsuarioResponseDto>> ListarAsync()
     {
         return await _context.Usuarios
-            .Where(u => u.Perfil == PerfilUsuario.Funcionario)
             .Select(u => ToDto(u))
             .ToListAsync();
     }
@@ -33,21 +32,27 @@ public class UsuarioService : IUsuarioService
 
     public async Task<UsuarioResponseDto> CriarAsync(CreateUsuarioDto dto)
     {
-        // LOG DE TESTE: Isso vai aparecer no seu terminal
-        Console.WriteLine($"--- VALIDANDO CPF: {dto.Cpf} ---");
+        // 1. Validação de E-mail
+        if (!dto.Email.Contains("@") || !dto.Email.Contains("."))
+        {
+            throw new InvalidOperationException("O e-mail informado é inválido. Deve conter '@' e '.'.");
+        }
 
-        // 1. Validação Real
+        // 2. Validação de CPF
         if (!LocadoraAPI.Helpers.CpfHelper.Validar(dto.Cpf))
         {
-            Console.WriteLine("--- RESULTADO: CPF INVÁLIDO! BLOQUEANDO... ---");
             throw new InvalidOperationException("O CPF informado é inválido.");
         }
 
-        Console.WriteLine("--- RESULTADO: CPF VÁLIDO! PROSSEGUINDO... ---");
-
-        // 2. Limpeza e Senha
+        // 3. Limpeza e Senha
         var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");
         var senhaInicial = cpfLimpo.Substring(0, 6);
+
+        // 4. Determinar Perfil
+        if (!Enum.TryParse<PerfilUsuario>(dto.Perfil, true, out var perfilEnum))
+        {
+            perfilEnum = PerfilUsuario.Funcionario;
+        }
 
         var usuario = new Usuario
         {
@@ -55,7 +60,7 @@ public class UsuarioService : IUsuarioService
             Cpf = cpfLimpo,
             Email = dto.Email,
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaInicial),
-            Perfil = PerfilUsuario.Funcionario,
+            Perfil = perfilEnum,
             PrimeiroAcesso = true
         };
 

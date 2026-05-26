@@ -92,24 +92,34 @@
         renderNavbar('dashboard');
 
         async function carregarDashboard() {
-            const [resumo, hoje] = await Promise.all([
-                fetch(`${API}/dashboard`, { headers: getHeaders() }).then(r => r.json()),
-                fetch(`${API}/dashboard/hoje`, { headers: getHeaders() }).then(r => r.json())
-            ]);
+            try {
+                const resResumo = await fetchWithAuth(`${API}/dashboard`);
+                const resHoje = await fetchWithAuth(`${API}/dashboard/hoje`);
 
-            document.getElementById('total').textContent = resumo.totalVeiculos;
-            document.getElementById('disponiveis').textContent = resumo.disponiveis;
-            document.getElementById('alugados').textContent = resumo.alugados;
-            document.getElementById('manutencao').textContent = resumo.emManutencao;
+                if (!resResumo || !resHoje) return;
 
-            // Correção da data para evitar problemas de fuso horário (UTC vs Local)
-            const dataObj = new Date(hoje.data);
-            dataObj.setMinutes(dataObj.getMinutes() + dataObj.getTimezoneOffset());
-            document.getElementById('dataHoje').textContent = dataObj.toLocaleDateString('pt-BR');
+                const resumo = await resResumo.json();
+                const hoje = await resHoje.json();
 
-            document.getElementById('alugadosHoje').textContent = hoje.alugadosHoje;
-            document.getElementById('devolvidosHoje').textContent = hoje.devolvidosHoje;
-            document.getElementById('canceladosHoje').textContent = hoje.canceladosHoje;
+                document.getElementById('total').textContent = resumo.totalVeiculos ?? 0;
+                document.getElementById('disponiveis').textContent = resumo.disponiveis ?? 0;
+                document.getElementById('alugados').textContent = resumo.alugados ?? 0;
+                document.getElementById('manutencao').textContent = resumo.emManutencao ?? 0;
+
+                if (hoje.data) {
+                    const dataObj = new Date(hoje.data);
+                    dataObj.setMinutes(dataObj.getMinutes() + dataObj.getTimezoneOffset());
+                    document.getElementById('dataHoje').textContent = dataObj.toLocaleDateString('pt-BR');
+                } else {
+                    document.getElementById('dataHoje').textContent = new Date().toLocaleDateString('pt-BR');
+                }
+
+                document.getElementById('alugadosHoje').textContent = hoje.alugadosHoje ?? 0;
+                document.getElementById('devolvidosHoje').textContent = hoje.devolvidosHoje ?? 0;
+                document.getElementById('canceladosHoje').textContent = hoje.canceladosHoje ?? 0;
+            } catch (error) {
+                console.error("Erro ao carregar dashboard:", error);
+            }
         }
 
         carregarDashboard();

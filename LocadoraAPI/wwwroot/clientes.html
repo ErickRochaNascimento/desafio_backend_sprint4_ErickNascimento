@@ -90,7 +90,8 @@
 
         async function carregarClientes(filtro = '') {
             const url = filtro ? `${API}/clientes?filtro=${filtro}` : `${API}/clientes`;
-            const res = await fetch(url, { headers: getHeaders() });
+            const res = await fetchWithAuth(url);
+            if (!res) return;
             const data = await res.json();
             renderTabela(data);
         }
@@ -102,31 +103,31 @@
                 return;
             }
             tbody.innerHTML = data.map(c => `
-            <tr>
-                <td><strong>${c.nome}</strong></td>
-                <td>${formatarCpf(c.cpf)}</td>
-                <td>${c.email || '<span class="text-muted">—</span>'}</td>
-                <td>
-                    ${c.enderecoCompleto
+                <tr>
+                    <td><strong>${c.nome}</strong></td>
+                    <td>${formatarCpf(c.cpf)}</td>
+                    <td>${c.email || '<span class="text-muted">—</span>'}</td>
+                    <td>
+                        ${c.enderecoCompleto
                     ? `<span title="${c.enderecoCompleto}">
-                            ${c.enderecoCompleto.length > 30
+                                ${c.enderecoCompleto.length > 30
                         ? c.enderecoCompleto.substring(0, 30) + '…'
                         : c.enderecoCompleto}
-                           </span>`
+                               </span>`
                     : '<span class="text-muted">—</span>'}
-                </td>
-                <td><span class="badge bg-secondary">${c.totalLocacoes}</span></td>
-                <td>${new Date(c.ultimaLocacao).toLocaleDateString('pt-BR')}</td>
-                <td>${c.emLocacao
+                    </td>
+                    <td><span class="badge bg-secondary">${c.totalLocacoes}</span></td>
+                    <td>${new Date(c.ultimaLocacao).toLocaleDateString('pt-BR')}</td>
+                    <td>${c.emLocacao
                     ? '<span class="badge bg-primary">Em locação</span>'
                     : '<span class="badge bg-success">Livre</span>'}</td>
-                <td>
-                    <button class="btn btn-sm btn-outline-secondary"
-                        onclick="abrirModalEmail('${c.cpf}', '${c.nome}', '${c.email || ''}')">
-                        Editar e-mail
-                    </button>
-                </td>
-            </tr>`).join('');
+                    <td>
+                        <button class="btn btn-sm btn-outline-secondary"
+                            onclick="abrirModalEmail('${c.cpf}', '${c.nome}', '${c.email || ''}')">
+                            Editar e-mail
+                        </button>
+                    </td>
+                </tr>`).join('');
         }
 
         function filtrar(filtro) {
@@ -164,11 +165,18 @@
                 return;
             }
 
-            const res = await fetch(`${API}/clientes/${cpf}/email`, {
+            if (!email.includes('@') || !email.includes('.')) {
+                alerta.textContent = 'E-mail inválido. Deve conter "@" e "."';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            const res = await fetchWithAuth(`${API}/clientes/${cpf}/email`, {
                 method: 'PUT',
-                headers: getHeaders(),
                 body: JSON.stringify({ email })
             });
+            if (!res) return;
 
             if (!res.ok) {
                 alerta.textContent = 'Erro ao atualizar e-mail.';

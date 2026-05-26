@@ -40,9 +40,20 @@ public class UsuarioController : ControllerBase
     {
         try
         {
+            // Regra: Apenas o Administrador inicial (ID 1) pode criar funcionários.
+            // Outros administradores podem criar apenas outros administradores.
+            var claimId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (claimId == null) return Unauthorized();
+
+            var usuarioIdLogado = int.Parse(claimId.Value);
+
+            if (usuarioIdLogado != 1 && dto.Perfil.Equals("Funcionario", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { mensagem = "Apenas o administrador mestre pode criar contas de funcionários." });
+            }
+
             var cpfLimpo = dto.Cpf.Replace(".", "").Replace("-", "");
 
-            // Chamamos o serviço que agora valida o CPF real
             var usuario = await _usuarioService.CriarAsync(dto);
 
             return CreatedAtAction(
@@ -52,12 +63,11 @@ public class UsuarioController : ControllerBase
                 {
                     usuario,
                     senhaInicial = cpfLimpo[..6],
-                    aviso = "Informe a senha inicial ao funcionário. Ela deverá ser trocada no primeiro acesso."
+                    aviso = $"Informe a senha inicial ao {dto.Perfil}. Ela deverá ser trocada no primeiro acesso."
                 });
         }
         catch (InvalidOperationException ex)
         {
-            // Captura o erro de CPF inválido vindo do Service
             return BadRequest(new { mensagem = ex.Message });
         }
     }

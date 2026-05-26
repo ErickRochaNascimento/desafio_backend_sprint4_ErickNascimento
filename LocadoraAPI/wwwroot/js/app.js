@@ -1,8 +1,8 @@
 const API = 'http://localhost:5078';
 
-function getToken()   { return localStorage.getItem('token'); }
-function getPerfil()  { return localStorage.getItem('perfil'); }
-function getNome()    { return localStorage.getItem('nome'); }
+function getToken() { return localStorage.getItem('token'); }
+function getPerfil() { return localStorage.getItem('perfil'); }
+function getNome() { return localStorage.getItem('nome'); }
 
 function getHeaders() {
     return {
@@ -12,7 +12,49 @@ function getHeaders() {
 }
 
 function checkAuth() {
-    if (!getToken()) { window.location.href = '/index.html'; }
+    if (!getToken()) {
+        window.location.href = '/index.html';
+        return;
+    }
+}
+
+// Interceptor global para tratar erros de autenticação
+async function fetchWithAuth(url, options = {}) {
+    try {
+        const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getToken()}`,
+            ...options.headers
+        };
+
+        const response = await fetch(url, { ...options, headers });
+
+        if (response.status === 401) {
+            console.error("Sessão expirada. Redirecionando para login...");
+            logout();
+            return null;
+        }
+
+        if (response.status === 403) {
+            // Clonamos a resposta para poder ler o corpo sem "consumi-lo"
+            const clone = response.clone();
+            try {
+                const data = await clone.json();
+                if (data.redirecionarPara) {
+                    console.warn("Acesso bloqueado:", data.mensagem);
+                    window.location.href = '/alterar-senha.html?primeiro=true';
+                    return null;
+                }
+            } catch (e) {
+                // Se não for JSON ou não tiver redirecionarPara, apenas segue o fluxo
+            }
+        }
+
+        return response;
+    } catch (error) {
+        console.error("Erro na requisição fetchWithAuth:", error);
+        return null;
+    }
 }
 
 function checkAdmin() {

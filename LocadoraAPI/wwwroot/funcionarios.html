@@ -33,13 +33,14 @@
                             <th>Nome</th>
                             <th>CPF</th>
                             <th>E-mail</th>
+                            <th>Perfil</th>
                             <th>Primeiro Acesso</th>
                             <th>Cadastrado em</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody id="tabelaFuncionarios">
-                        <tr><td colspan="6" class="text-center py-4 text-muted">Carregando...</td></tr>
+                        <tr><td colspan="7" class="text-center py-4 text-muted">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -51,7 +52,7 @@
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Novo Funcionário</h5>
+                    <h5 class="modal-title">Novo Usuário</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -69,10 +70,18 @@
                         <label class="form-label">E-mail</label>
                         <input type="email" id="novoEmail" class="form-control">
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Perfil</label>
+                        <select id="novoPerfil" class="form-select">
+                            <option value="Funcionario" selected>Funcionário</option>
+                            <option value="Administrador">Administrador</option>
+                        </select>
+                        <small class="text-muted">Nota: Apenas o administrador mestre pode criar funcionários.</small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button class="btn btn-dark" onclick="criarFuncionario()">Criar Funcionário</button>
+                    <button class="btn btn-dark" onclick="criarFuncionario()">Criar Usuário</button>
                 </div>
             </div>
         </div>
@@ -86,38 +95,45 @@
         renderNavbar('funcionarios');
 
         async function carregarFuncionarios() {
-            const res  = await fetch(`${API}/usuarios`, { headers: getHeaders() });
+            const res = await fetchWithAuth(`${API}/usuarios`);
+            if (!res) return;
             const data = await res.json();
             const tbody = document.getElementById('tabelaFuncionarios');
 
             if (!data.length) {
-                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Nenhum funcionário cadastrado.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Nenhum usuário cadastrado.</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = data.map(f => `
-                <tr>
-                    <td>${f.nome}</td>
-                    <td>${f.cpf}</td>
-                    <td>${f.email}</td>
-                    <td>
-                        ${f.primeiroAcesso
-                            ? '<span class="badge bg-warning text-dark">Pendente</span>'
-                            : '<span class="badge bg-success">Concluído</span>'}
-                    </td>
-                    <td>${new Date(f.criadoEm).toLocaleDateString('pt-BR')}</td>
-                    <td>
-                        <button class="btn btn-sm btn-outline-danger" onclick="excluirFuncionario(${f.id}, '${f.nome}')">
-                            Excluir
-                        </button>
-                    </td>
-                </tr>`).join('');
+                    <tr>
+                        <td>${f.nome}</td>
+                        <td>${f.cpf}</td>
+                        <td>${f.email}</td>
+                        <td>
+                            <span class="badge ${f.perfil === 'Administrador' ? 'bg-danger' : 'bg-info'}">
+                                ${f.perfil}
+                            </span>
+                        </td>
+                        <td>
+                            ${f.primeiroAcesso
+                    ? '<span class="badge bg-warning text-dark">Pendente</span>'
+                    : '<span class="badge bg-success">Concluído</span>'}
+                        </td>
+                        <td>${new Date(f.criadoEm).toLocaleDateString('pt-BR')}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-danger" onclick="excluirFuncionario(${f.id}, '${f.nome}')">
+                                Excluir
+                            </button>
+                        </td>
+                    </tr>`).join('');
         }
 
         async function criarFuncionario() {
-            const nome  = document.getElementById('novoNome').value.trim();
-            const cpf   = document.getElementById('novoCpf').value.trim();
+            const nome = document.getElementById('novoNome').value.trim();
+            const cpf = document.getElementById('novoCpf').value.trim();
             const email = document.getElementById('novoEmail').value.trim();
+            const perfil = document.getElementById('novoPerfil').value;
             const alerta = document.getElementById('alertaModal');
 
             if (!nome || !cpf || !email) {
@@ -127,11 +143,18 @@
                 return;
             }
 
-            const res = await fetch(`${API}/usuarios`, {
+            if (!email.includes('@') || !email.includes('.')) {
+                alerta.textContent = 'E-mail inválido. Deve conter "@" e "."';
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+                return;
+            }
+
+            const res = await fetchWithAuth(`${API}/usuarios`, {
                 method: 'POST',
-                headers: getHeaders(),
-                body: JSON.stringify({ nome, cpf, email })
+                body: JSON.stringify({ nome, cpf, email, perfil })
             });
+            if (!res) return;
 
             const data = await res.json();
 
@@ -146,14 +169,14 @@
 
             const alertaPrincipal = document.getElementById('alerta');
             alertaPrincipal.innerHTML = `
-                ✅ Funcionário <strong>${data.usuario.nome}</strong> criado!
-                Senha inicial: <strong>${data.senhaInicial}</strong>
-            `;
+                    ✅ Funcionário <strong>${data.usuario.nome}</strong> criado!
+                    Senha inicial: <strong>${data.senhaInicial}</strong>
+                `;
             alertaPrincipal.className = 'alert alert-success';
             alertaPrincipal.classList.remove('d-none');
 
-            document.getElementById('novoNome').value  = '';
-            document.getElementById('novoCpf').value   = '';
+            document.getElementById('novoNome').value = '';
+            document.getElementById('novoCpf').value = '';
             document.getElementById('novoEmail').value = '';
 
             carregarFuncionarios();
@@ -162,12 +185,11 @@
         async function excluirFuncionario(id, nome) {
             if (!confirm(`Excluir o funcionário "${nome}"?`)) return;
 
-            const res = await fetch(`${API}/usuarios/${id}`, {
-                method: 'DELETE',
-                headers: getHeaders()
+            const res = await fetchWithAuth(`${API}/usuarios/${id}`, {
+                method: 'DELETE'
             });
 
-            if (res.ok) carregarFuncionarios();
+            if (res && res.ok) carregarFuncionarios();
         }
 
         function filtrarFuncionarios() {

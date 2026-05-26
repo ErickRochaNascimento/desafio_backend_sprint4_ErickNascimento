@@ -40,20 +40,26 @@ public class AuthService : IAuthService
         };
     }
 
-    public async Task<bool> AlterarSenhaAsync(int usuarioId, AlterarSenhaDto dto)
+    public async Task<string?> AlterarSenhaAsync(int usuarioId, AlterarSenhaDto dto)
     {
         var usuario = await _context.Usuarios.FindAsync(usuarioId);
 
         if (usuario is null)
-            return false;
+            return null;
 
         if (!BCrypt.Net.BCrypt.Verify(dto.SenhaAtual, usuario.SenhaHash))
-            return false;
+            return null;
 
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
         usuario.PrimeiroAcesso = false;
 
         await _context.SaveChangesAsync();
-        return true;
+
+        // Gera um novo token com primeiroAcesso = false
+        return _jwtHelper.GerarToken(
+            usuario.Id,
+            usuario.Nome,
+            usuario.Perfil.ToString(),
+            false);
     }
 }

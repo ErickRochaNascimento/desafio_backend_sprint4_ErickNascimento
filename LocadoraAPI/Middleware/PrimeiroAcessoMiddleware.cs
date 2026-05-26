@@ -35,7 +35,7 @@ public class PrimeiroAcessoMiddleware
                 await context.Response.WriteAsJsonAsync(new
                 {
                     mensagem = "Você precisa alterar sua senha antes de continuar.",
-                    redirecionarPara = "/auth/alterar-senha"
+                    redirecionarPara = "/alterar-senha.html"
                 });
                 return;
             }

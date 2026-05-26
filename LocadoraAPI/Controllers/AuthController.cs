@@ -38,11 +38,15 @@ public class AuthController : ControllerBase
             return Unauthorized();
 
         var usuarioId = int.Parse(usuarioIdClaim);
-        var sucesso = await _authService.AlterarSenhaAsync(usuarioId, dto);
+        var novoToken = await _authService.AlterarSenhaAsync(usuarioId, dto);
 
-        if (!sucesso)
+        if (novoToken == null)
             return BadRequest(new { mensagem = "Senha atual incorreta." });
 
-        return Ok(new { mensagem = "Senha alterada com sucesso." });
+        return Ok(new
+        {
+            mensagem = "Senha alterada com sucesso.",
+            token = novoToken
+        });
     }
 }

@@ -64,6 +64,11 @@ public class LocacaoService : ILocacaoService
         // Restrição 2: Se estiver tentando cadastrar como "novo", mas o CPF já existir
         if (dto.ModoCadastro == "novo")
         {
+            if (!string.IsNullOrWhiteSpace(dto.EmailCliente) && (!dto.EmailCliente.Contains("@") || !dto.EmailCliente.Contains(".")))
+            {
+                throw new InvalidOperationException("O e-mail do cliente é inválido. Deve conter '@' e '.'.");
+            }
+
             var clienteJaExiste = await _context.Locacoes.AnyAsync(l => l.CpfCliente == cpfLimpo);
             if (clienteJaExiste)
             {

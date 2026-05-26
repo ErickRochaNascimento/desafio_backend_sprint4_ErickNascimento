@@ -113,7 +113,8 @@
 
         async function carregarVeiculos(status = '') {
             const url = status ? `${API}/veiculos?status=${status}` : `${API}/veiculos`;
-            const res = await fetch(url, { headers: getHeaders() });
+            const res = await fetchWithAuth(url);
+            if (!res) return;
             const data = await res.json();
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
@@ -127,39 +128,39 @@
                 let botoesManutencao = '';
                 if (v.status === 'Disponivel') {
                     botoesManutencao = `
-                            <button class="btn btn-sm btn-outline-warning text-dark me-1"
-                                onclick="alterarManutencao(${v.id}, true)">
-                                Manutenção
-                            </button>`;
+                                <button class="btn btn-sm btn-outline-warning text-dark me-1"
+                                    onclick="alterarManutencao(${v.id}, true)">
+                                    Manutenção
+                                </button>`;
                 } else if (v.status === 'Manutencao') {
                     botoesManutencao = `
-                            <button class="btn btn-sm btn-outline-success me-1"
-                                onclick="alterarManutencao(${v.id}, false)">
-                                Disponibilizar
-                            </button>`;
+                                <button class="btn btn-sm btn-outline-success me-1"
+                                    onclick="alterarManutencao(${v.id}, false)">
+                                    Disponibilizar
+                                </button>`;
                 }
 
                 return `
-                    <tr>
-                        <td><strong>${v.placa}</strong></td>
-                        <td>${v.modelo}</td>
-                        <td>${v.marca}</td>
-                        <td>${v.ano}</td>
-                        <td>${v.cor}</td>
-                        <td>${badgeStatus[v.status] || v.status}</td>
-                        <td class="text-end">
-                            ${botoesManutencao}
-                            <button class="btn btn-sm btn-outline-secondary me-1"
-                                onclick="abrirModalEditar(${v.id},'${v.placa}','${v.modelo}','${v.marca}',${v.ano},'${v.cor}')">
-                                Editar
-                            </button>
-                            ${isAdmin ? `
-                            <button class="btn btn-sm btn-outline-danger"
-                                onclick="excluirVeiculo(${v.id}, '${v.placa}')">
-                                Excluir
-                            </button>` : ''}
-                        </td>
-                    </tr>`;
+                        <tr>
+                            <td><strong>${v.placa}</strong></td>
+                            <td>${v.modelo}</td>
+                            <td>${v.marca}</td>
+                            <td>${v.ano}</td>
+                            <td>${v.cor}</td>
+                            <td>${badgeStatus[v.status] || v.status}</td>
+                            <td class="text-end">
+                                ${botoesManutencao}
+                                <button class="btn btn-sm btn-outline-secondary me-1"
+                                    onclick="abrirModalEditar(${v.id},'${v.placa}','${v.modelo}','${v.marca}',${v.ano},'${v.cor}')">
+                                    Editar
+                                </button>
+                                ${isAdmin ? `
+                                <button class="btn btn-sm btn-outline-danger"
+                                    onclick="excluirVeiculo(${v.id}, '${v.placa}')">
+                                    Excluir
+                                </button>` : ''}
+                            </td>
+                        </tr>`;
             }).join('');
         }
 
@@ -227,11 +228,11 @@
             const method = id ? 'PUT' : 'POST';
             const body = id ? { modelo, marca, ano, cor } : { placa, modelo, marca, ano, cor };
 
-            const res = await fetch(url, {
+            const res = await fetchWithAuth(url, {
                 method,
-                headers: getHeaders(),
                 body: JSON.stringify(body)
             });
+            if (!res) return;
 
             if (!res.ok) {
                 const data = await res.json();
@@ -250,10 +251,10 @@
             if (!confirm(`Deseja realmente ${acao} este veículo?`)) return;
 
             const endpoint = emManutencao ? 'manutencao' : 'disponivel';
-            const res = await fetch(`${API}/veiculos/${id}/${endpoint}`, {
-                method: 'PUT',
-                headers: getHeaders()
+            const res = await fetchWithAuth(`${API}/veiculos/${id}/${endpoint}`, {
+                method: 'PUT'
             });
+            if (!res) return;
 
             if (res.ok) {
                 carregarVeiculos(filtroAtual);
@@ -269,10 +270,10 @@
         async function excluirVeiculo(id, placa) {
             if (!confirm(`Excluir o veículo ${placa}?`)) return;
 
-            const res = await fetch(`${API}/veiculos/${id}`, {
-                method: 'DELETE',
-                headers: getHeaders()
+            const res = await fetchWithAuth(`${API}/veiculos/${id}`, {
+                method: 'DELETE'
             });
+            if (!res) return;
 
             if (res.ok) {
                 carregarVeiculos(filtroAtual);

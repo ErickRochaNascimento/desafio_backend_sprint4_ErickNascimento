@@ -5,5 +5,5 @@ namespace LocadoraAPI.Services.Interfaces;
 public interface IAuthService
 {
     Task<LoginResponseDto?> LoginAsync(LoginDto dto);
-    Task<bool> AlterarSenhaAsync(int usuarioId, AlterarSenhaDto dto);
+    Task<string?> AlterarSenhaAsync(int usuarioId, AlterarSenhaDto dto);
 }

@@ -21,7 +21,7 @@
 
     <div class="card p-4" style="width: 100%; max-width: 420px;">
         <div id="banner-primeiro" class="alert alert-warning d-none mb-3">
-             <strong>Primeiro acesso detectado.</strong> Você precisa alterar sua senha antes de continuar.
+            <strong>Primeiro acesso detectado.</strong> Você precisa alterar sua senha antes de continuar.
         </div>
 
         <h5 class="fw-bold mb-1">Alterar Senha</h5>
@@ -66,10 +66,10 @@
         }
 
         async function alterarSenha() {
-            const senhaAtual     = document.getElementById('senhaAtual').value;
-            const novaSenha      = document.getElementById('novaSenha').value;
+            const senhaAtual = document.getElementById('senhaAtual').value;
+            const novaSenha = document.getElementById('novaSenha').value;
             const confirmarSenha = document.getElementById('confirmarSenha').value;
-            const alerta         = document.getElementById('alerta');
+            const alerta = document.getElementById('alerta');
 
             alerta.classList.add('d-none');
 
@@ -108,11 +108,24 @@
                     return;
                 }
 
+                const data = await res.json();
+
+                // Limpa tudo e salva o novo token para garantir que não haja lixo de sessão
+                const nome = localStorage.getItem('nome');
+                const perfil = localStorage.getItem('perfil');
+                localStorage.clear();
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('nome', nome);
+                localStorage.setItem('perfil', perfil);
+
                 alerta.textContent = 'Senha alterada com sucesso! Redirecionando...';
                 alerta.className = 'alert alert-success';
                 alerta.classList.remove('d-none');
 
-                setTimeout(() => window.location.href = '/dashboard.html', 1500);
+                // Pequeno delay para garantir a escrita no disco antes do redirect
+                setTimeout(() => {
+                    window.location.replace('/dashboard.html');
+                }, 1000);
 
             } catch (e) {
                 alerta.textContent = 'Erro ao conectar com o servidor.';

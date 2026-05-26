@@ -243,7 +243,8 @@
 
         // ── TABELA ──
         async function carregarLocacoes() {
-            const res = await fetch(`${API}/locacoes`, { headers: getHeaders() });
+            const res = await fetchWithAuth(`${API}/locacoes`);
+            if (!res) return;
             locacoesOriginais = await res.json();
             renderizarTabela();
         }
@@ -297,7 +298,8 @@
 
         // ── VEÍCULOS ──
         async function carregarVeiculosDisponiveis() {
-            const res = await fetch(`${API}/veiculos?status=Disponivel`, { headers: getHeaders() });
+            const res = await fetchWithAuth(`${API}/veiculos?status=Disponivel`);
+            if (!res) return;
             veiculosDisponiveis = await res.json();
             filtrarVeiculosNoSelect();
         }
@@ -341,8 +343,8 @@
 
                 if (termo.length < 2) { lista.innerHTML = ''; return; }
 
-                const res = await fetch(`${API}/clientes/buscar?termo=${encodeURIComponent(termo)}`,
-                    { headers: getHeaders() });
+                const res = await fetchWithAuth(`${API}/clientes/buscar?termo=${encodeURIComponent(termo)}`);
+                if (!res) return;
                 const data = await res.json();
 
                 if (!data.length) {
@@ -435,6 +437,9 @@
                 if (!nome || !cpf) {
                     mostrarAlerta('Preencha nome e CPF do cliente.'); return;
                 }
+                if (email && (!email.includes('@') || !email.includes('.'))) {
+                    mostrarAlerta('E-mail do cliente inválido. Deve conter "@" e "."'); return;
+                }
             }
 
             const body = {
@@ -451,11 +456,11 @@
                 modoCadastro: modoCliente
             };
 
-            const res = await fetch(`${API}/locacoes`, {
+            const res = await fetchWithAuth(`${API}/locacoes`, {
                 method: 'POST',
-                headers: getHeaders(),
                 body: JSON.stringify(body)
             });
+            if (!res) return;
 
             if (!res.ok) {
                 const data = await res.json();
@@ -477,21 +482,22 @@
         // ── AÇÕES NA TABELA ──
         async function concluir(id) {
             if (!confirm('Confirmar devolução do veículo?')) return;
-            await fetch(`${API}/locacoes/${id}/concluir`, { method: 'PUT', headers: getHeaders() });
-            carregarLocacoes();
+            const res = await fetchWithAuth(`${API}/locacoes/${id}/concluir`, { method: 'PUT' });
+            if (res) carregarLocacoes();
         }
 
         async function cancelar(id) {
             if (!confirm('Cancelar esta locação?')) return;
-            const res = await fetch(`${API}/locacoes/${id}/cancelar`, { method: 'PUT', headers: getHeaders() });
+            const res = await fetchWithAuth(`${API}/locacoes/${id}/cancelar`, { method: 'PUT' });
+            if (!res) return;
             if (res.ok) { carregarLocacoes(); }
             else { const d = await res.json(); alert(d.mensagem || 'Erro.'); }
         }
 
         async function excluir(id) {
             if (!confirm('Excluir esta locação permanentemente?')) return;
-            await fetch(`${API}/locacoes/${id}`, { method: 'DELETE', headers: getHeaders() });
-            carregarLocacoes();
+            const res = await fetchWithAuth(`${API}/locacoes/${id}`, { method: 'DELETE' });
+            if (res) carregarLocacoes();
         }
 
         // ── UTILIDADES ──

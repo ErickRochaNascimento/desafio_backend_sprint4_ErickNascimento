@@ -53,6 +53,11 @@ public class ClienteService : IClienteService
 
     public async Task<bool> AtualizarEmailAsync(string cpf, AtualizarClienteDto dto)
     {
+        if (!dto.Email.Contains("@") || !dto.Email.Contains("."))
+        {
+            throw new InvalidOperationException("O e-mail informado é inválido. Deve conter '@' e '.'.");
+        }
+
         var cpfLimpo = cpf.Replace(".", "").Replace("-", "");
 
         var locacoes = await _context.Locacoes
