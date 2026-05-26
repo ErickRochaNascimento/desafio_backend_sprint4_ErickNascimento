@@ -3,7 +3,7 @@ using LocadoraAPI.DTOs.Auth;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using LocadoraAPI.DTOs.Usuario; // Adicione esta linha
+using LocadoraAPI.DTOs.Usuario;
 
 namespace LocadoraAPI.Controllers;
 
@@ -12,12 +12,12 @@ namespace LocadoraAPI.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
-    private readonly IUsuarioService _usuarioService; // Adicione esta linha
+    private readonly IUsuarioService _usuarioService; // Já adicionado
 
-    public AuthController(IAuthService authService, IUsuarioService usuarioService) // Modifique esta linha
+    public AuthController(IAuthService authService, IUsuarioService usuarioService) // Já modificado
     {
         _authService = authService;
-        _usuarioService = usuarioService; // Adicione esta linha
+        _usuarioService = usuarioService; // Já adicionado
     }
 
     [HttpPost("login")]
@@ -60,7 +60,8 @@ public class AuthController : ControllerBase
         var usuarioId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
         try
         {
-            var usuario = await _usuarioService.AtualizarEmailAsync(usuarioId, dto);
+            // Passa a senha atual para o serviço
+            var usuario = await _usuarioService.AtualizarEmailAsync(usuarioId, dto, dto.SenhaAtual); // Linha alterada
             return Ok(new { mensagem = "E-mail atualizado com sucesso.", usuario });
         }
         catch (InvalidOperationException ex)

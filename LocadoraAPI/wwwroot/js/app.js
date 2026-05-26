@@ -114,7 +114,7 @@ function renderNavbar(paginaAtiva) {
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 <li><a class="dropdown-item" href="/alterar-senha.html">Alterar Senha</a></li>
-                                <li><a class="dropdown-item" href="/editar-email.html">Editar E-mail</a></li>
+                                <li><a class="dropdown-item" href="/editar-email.html">Alterar E-mail</a></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><a class="dropdown-item text-danger" href="#" onclick="logout()">Sair</a></li>
                             </ul>

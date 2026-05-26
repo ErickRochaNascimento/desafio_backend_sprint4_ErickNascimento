@@ -22,13 +22,19 @@
         <div class="form-container">
             <div class="card border-0 shadow-sm">
                 <div class="card-body p-5">
-                    <h4 class="fw-bold mb-4">Editar E-mail</h4>
+                    <h4 class="fw-bold mb-4">Alterar E-mail</h4>
                     <div id="alerta" class="alert d-none"></div>
                     <form onsubmit="salvarEmail(event )">
+                        <div class="mb-3">
+                            <!-- Novo campo para a senha atual -->
+                            <label class="form-label">Senha Atual</label>
+                            <input type="password" id="senhaAtual" class="form-control" required>
+                        </div>
                         <div class="mb-3">
                             <label class="form-label">Novo E-mail</label>
                             <input type="email" id="novoEmail" class="form-control" required>
                         </div>
+
                         <div class="d-grid gap-2">
                             <button type="submit" class="btn btn-dark">Atualizar E-mail</button>
                             <a href="/dashboard.html" class="btn btn-outline-secondary">Cancelar</a>
@@ -41,28 +47,37 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="/js/app.js"></script>
     <script>
-        checkAuth( );
-        renderNavbar('');
+        checkAuth();
+        renderNavbar("");
         async function salvarEmail(event) {
             event.preventDefault();
-            const novoEmail = document.getElementById('novoEmail').value.trim();
-            const alerta = document.getElementById('alerta');
+            const novoEmail = document.getElementById("novoEmail").value.trim();
+            const senhaAtual = document.getElementById("senhaAtual").value; // Obter a senha atual
+            const alerta = document.getElementById("alerta");
+
+            if (!novoEmail || !senhaAtual) {
+                alerta.textContent = "Por favor, preencha todos os campos.";
+                alerta.className = "alert alert-danger";
+                alerta.classList.remove("d-none");
+                return;
+            }
+
             const res = await fetchWithAuth(`${API}/auth/atualizar-email`, {
-                method: 'PUT',
-                body: JSON.stringify({ email: novoEmail })
+                method: "PUT",
+                body: JSON.stringify({ email: novoEmail, senhaAtual: senhaAtual }) // Enviar a senha atual
             });
             if (!res) return;
             if (!res.ok) {
                 const data = await res.json();
-                alerta.textContent = data.mensagem || 'Erro ao atualizar e-mail.';
-                alerta.className = 'alert alert-danger';
-                alerta.classList.remove('d-none');
+                alerta.textContent = data.mensagem || "Erro ao atualizar e-mail.";
+                alerta.className = "alert alert-danger";
+                alerta.classList.remove("d-none");
                 return;
             }
-            alerta.textContent = 'E-mail atualizado com sucesso!';
-            alerta.className = 'alert alert-success';
-            alerta.classList.remove('d-none');
-            setTimeout(() => { window.location.href = '/dashboard.html'; }, 2000);
+            alerta.textContent = "E-mail atualizado com sucesso!";
+            alerta.className = "alert alert-success";
+            alerta.classList.remove("d-none");
+            setTimeout(() => { window.location.href = "/dashboard.html"; }, 2000);
         }
     </script>
 </body>

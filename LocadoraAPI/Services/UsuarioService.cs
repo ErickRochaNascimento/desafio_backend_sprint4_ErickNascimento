@@ -104,10 +104,16 @@ public class UsuarioService : IUsuarioService
         return true;
     }
 
-    public async Task<UsuarioResponseDto?> AtualizarEmailAsync(int id, AtualizarEmailDto dto)
+    public async Task<UsuarioResponseDto?> AtualizarEmailAsync(int id, AtualizarEmailDto dto, string senhaAtual) // Linha alterada
     {
         var usuario = await _context.Usuarios.FindAsync(id);
         if (usuario is null) return null;
+
+        // Valida a senha atual antes de permitir a alteração do e-mail
+        if (!BCrypt.Net.BCrypt.Verify(senhaAtual, usuario.SenhaHash))
+        {
+            throw new InvalidOperationException("Senha atual incorreta.");
+        }
 
         if (string.IsNullOrWhiteSpace(dto.Email) || !dto.Email.Contains("@") || !dto.Email.Contains("."))
             throw new InvalidOperationException("E-mail inválido.");
