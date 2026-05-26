@@ -110,22 +110,15 @@
 
                 const data = await res.json();
 
-                // Limpa tudo e salva o novo token para garantir que não haja lixo de sessão
-                const nome = localStorage.getItem('nome');
-                const perfil = localStorage.getItem('perfil');
-                localStorage.clear();
+                // Atualiza apenas o token, mantendo os outros dados
                 localStorage.setItem('token', data.token);
-                localStorage.setItem('nome', nome);
-                localStorage.setItem('perfil', perfil);
 
                 alerta.textContent = 'Senha alterada com sucesso! Redirecionando...';
                 alerta.className = 'alert alert-success';
                 alerta.classList.remove('d-none');
 
-                // Pequeno delay para garantir a escrita no disco antes do redirect
-                setTimeout(() => {
-                    window.location.replace('/dashboard.html');
-                }, 1000);
+                // Redireciona imediatamente para evitar que requisições paralelas usem o token antigo
+                window.location.href = '/dashboard.html';
 
             } catch (e) {
                 alerta.textContent = 'Erro ao conectar com o servidor.';
