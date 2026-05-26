@@ -3,6 +3,7 @@ using LocadoraAPI.DTOs.Auth;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LocadoraAPI.DTOs.Usuario; // Adicione esta linha
 
 namespace LocadoraAPI.Controllers;
 
@@ -11,10 +12,12 @@ namespace LocadoraAPI.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly IUsuarioService _usuarioService; // Adicione esta linha
 
-    public AuthController(IAuthService authService)
+    public AuthController(IAuthService authService, IUsuarioService usuarioService) // Modifique esta linha
     {
         _authService = authService;
+        _usuarioService = usuarioService; // Adicione esta linha
     }
 
     [HttpPost("login")]
@@ -65,5 +68,4 @@ public class AuthController : ControllerBase
             return BadRequest(new { mensagem = ex.Message });
         }
     }
-
 }

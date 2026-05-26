@@ -162,14 +162,25 @@ public class LocacaoService : ILocacaoService
         return true;
     }
 
-    public async Task<List<LocacaoResponseDto>> BuscarAsync(string? nomeCliente, string? cpfCliente, string? placaVeiculo, string? modeloVeiculo, string? marcaVeiculo)
+    public async Task<List<LocacaoResponseDto>> BuscarAsync(string? termoBusca) // Linha alterada
     {
         var query = _context.Locacoes.Include(l => l.Veiculo).Include(l => l.Usuario).AsQueryable();
-        if (!string.IsNullOrWhiteSpace(nomeCliente)) query = query.Where(l => l.NomeCliente.ToUpper().Contains(nomeCliente.ToUpper()));
-        if (!string.IsNullOrWhiteSpace(cpfCliente)) query = query.Where(l => l.CpfCliente.Contains(cpfCliente.Replace(".", "").Replace("-", "")));
-        if (!string.IsNullOrWhiteSpace(placaVeiculo)) query = query.Where(l => l.Veiculo.Placa.Contains(placaVeiculo.ToUpper().Replace("-", "")));
-        if (!string.IsNullOrWhiteSpace(modeloVeiculo)) query = query.Where(l => l.Veiculo.Modelo.ToUpper().Contains(modeloVeiculo.ToUpper()));
-        if (!string.IsNullOrWhiteSpace(marcaVeiculo)) query = query.Where(l => l.Veiculo.Marca.ToUpper().Contains(marcaVeiculo.ToUpper()));
+
+        if (!string.IsNullOrWhiteSpace(termoBusca))
+        {
+            var termo = termoBusca.ToUpper().Trim();
+            var cpfLimpo = termoBusca.Replace(".", "").Replace("-", "");
+            var placaLimpa = termoBusca.ToUpper().Replace("-", "");
+
+            query = query.Where(l =>
+                l.NomeCliente.ToUpper().Contains(termo) ||
+                l.CpfCliente.Contains(cpfLimpo) ||
+                l.Veiculo.Placa.Contains(placaLimpa) ||
+                l.Veiculo.Modelo.ToUpper().Contains(termo) ||
+                l.Veiculo.Marca.ToUpper().Contains(termo)
+            );
+        }
+
         return await query.Select(l => ToDto(l)).ToListAsync();
     }
 
