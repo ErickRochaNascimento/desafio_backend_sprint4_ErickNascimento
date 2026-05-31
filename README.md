@@ -1,4 +1,4 @@
-# 🚗 SGL — Sistema de Gestão de Locação de Veículos
+# 🚗 SGL — Sistema de Gerenciamento de Locadora
 
 > **Desafio Backend Sprint 4** — Implantação e Documentação de Sistemas  
 > Aluno: **Erick Rocha Luciano Nascimento**
