@@ -1,4 +1,4 @@
-const API = 'http://localhost:5078';
+const API = window.location.origin;
 
 function getToken() { return localStorage.getItem('token'); }
 function getPerfil() { return localStorage.getItem('perfil'); }
