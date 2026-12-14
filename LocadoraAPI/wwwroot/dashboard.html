@@ -221,13 +221,28 @@
             }
         }
 
+        // Historico do assistente em acordeao: maximo 5 perguntas (FIFO,
+        // a sexta apaga a primeira). A nova abre e as anteriores recolhem;
+        // clicar na pergunta alterna a resposta.
+        let chatContador = 0;
         async function perguntarIa() {
             const input = document.getElementById('chatPergunta');
             const pergunta = input.value.trim();
             if (!pergunta) return;
             const caixa = document.getElementById('chatRespostas');
-            caixa.innerHTML += `<div class="alert alert-secondary py-2 mb-2"><strong>Você:</strong> ${escaparHtml(pergunta)}</div>`;
             input.value = '';
+            chatContador++;
+            const id = 'chatItem' + chatContador;
+            caixa.querySelectorAll('.chat-resposta').forEach(el => el.classList.add('d-none'));
+            caixa.insertAdjacentHTML('beforeend',
+                `<div class="border rounded mb-2" id="${id}">` +
+                `<button type="button" class="btn btn-light w-100 text-start py-2 chat-pergunta" ` +
+                `onclick="document.getElementById('${id}Resposta').classList.toggle('d-none')">` +
+                `<strong>Você:</strong> ${escaparHtml(pergunta)}</button>` +
+                `<div class="chat-resposta px-3 py-2" id="${id}Resposta" style="white-space:pre-wrap">` +
+                `<span class="text-muted">Consultando...</span></div></div>`);
+            while (caixa.children.length > 5) caixa.removeChild(caixa.firstElementChild);
+            const respostaEl = document.getElementById(id + 'Resposta');
             try {
                 const res = await fetchWithAuth(`${API}/ia/chat`, {
                     method: 'POST',
@@ -236,10 +251,10 @@
                 if (!res || !res.ok) throw new Error('falha');
                 const data = await res.json();
                 const fontes = (data.fontes || []).length
-                    ? `<div class="small text-muted mt-1">Fontes: ${data.fontes.map(escaparHtml).join(' | ')}</div>` : '';
-                caixa.innerHTML += `<div class="alert alert-light border py-2 mb-2" style="white-space:pre-wrap">${escaparHtml(data.resposta)}${fontes}</div>`;
+                    ? `<div class="text-muted mt-1" style="font-size:.72rem">Fontes: ${data.fontes.map(escaparHtml).join(' | ')}</div>` : '';
+                if (respostaEl) respostaEl.innerHTML = escaparHtml(data.resposta) + fontes;
             } catch (e) {
-                caixa.innerHTML += `<div class="alert alert-warning py-2 mb-2">Assistente indisponível no momento. Tente novamente.</div>`;
+                if (respostaEl) respostaEl.innerHTML = '<span class="text-warning">Assistente indisponível no momento. Tente novamente.</span>';
             }
             caixa.scrollTop = caixa.scrollHeight;
         }
