@@ -272,7 +272,7 @@
                         <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}">Usar este veículo</a>
                     </div>`).join('');
                 resultado.innerHTML =
-                    `<p style="white-space:pre-wrap">${escaparHtml(data.justificativa)}</p>${cards}` +
+                    `${cards}` +
                     `<small class="text-muted">${data.iaDisponivel ? 'Justificativa com IA (' + escaparHtml(data.modelo) + ').' : 'Justificativa determinística (IA indisponível).'} A locação só é criada com a sua confirmação.</small>`;
             } catch (e) {
                 resultado.innerHTML = '<span class="text-danger">Recomendação indisponível no momento.</span>';
