@@ -94,8 +94,18 @@ if (app.Environment.IsDevelopment())
 }
 
 // IMPORTANTE: Habilita o servidor a entregar os arquivos do frontend (HTML/JS)
+// Sem cache no navegador: apos cada deploy, o front novo aparece na hora,
+// sem precisar de Ctrl+F5 (evita pagina antiga guardada no cache).
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+        ctx.Context.Response.Headers.Pragma = "no-cache";
+        ctx.Context.Response.Headers.Expires = "0";
+    }
+});
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
