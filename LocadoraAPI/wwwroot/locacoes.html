@@ -324,7 +324,9 @@
                 ? lista.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} (${v.ano}) - ${v.placa}</option>`).join('')
                 : '<option disabled>Nenhum veículo encontrado</option>';
 
-            if (lista.length) sel.selectedIndex = 0;
+            const desejado = new URLSearchParams(window.location.search).get('veiculoId');
+            if (desejado && lista.some(v => String(v.id) === desejado)) sel.value = desejado;
+            else if (lista.length) sel.selectedIndex = 0;
         }
 
         // ── ABAS CLIENTE ──
@@ -477,6 +479,12 @@
 
             bootstrap.Modal.getInstance(document.getElementById('modalNovaLocacao')).hide();
             carregarLocacoes();
+
+        // Vindo da recomendação de IA no dashboard: abre a nova locação
+        // com o veículo recomendado já selecionado (confirmação continua humana).
+        if (new URLSearchParams(window.location.search).get('veiculoId')) {
+            new bootstrap.Modal(document.getElementById('modalNovaLocacao')).show();
+        }
         }
 
         function mostrarAlerta(msg) {
@@ -546,6 +554,12 @@
 
 
         carregarLocacoes();
+
+        // Vindo da recomendação de IA no dashboard: abre a nova locação
+        // com o veículo recomendado já selecionado (confirmação continua humana).
+        if (new URLSearchParams(window.location.search).get('veiculoId')) {
+            new bootstrap.Modal(document.getElementById('modalNovaLocacao')).show();
+        }
     </script>
 </body>
 </html>

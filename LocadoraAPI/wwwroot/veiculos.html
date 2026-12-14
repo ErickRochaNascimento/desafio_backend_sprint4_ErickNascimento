@@ -45,12 +45,16 @@
                             <th>Marca</th>
                             <th>Ano</th>
                             <th>Cor</th>
+                            <th>Categoria</th>
+                            <th>Lugares</th>
+                            <th>Câmbio</th>
+                            <th>Diária</th>
                             <th>Status</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody id="tabela">
-                        <tr><td colspan="7" class="text-center py-4 text-muted">Carregando...</td></tr>
+                        <tr><td colspan="11" class="text-center py-4 text-muted">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -85,6 +89,38 @@
                     </div>
                     <div class="row g-2 mt-1">
                         <div class="col-6">
+                            <label class="form-label">Categoria</label>
+                            <select id="categoria" class="form-select">
+                                <option value="Economico">Econômico</option>
+                                <option value="Intermediario">Intermediário</option>
+                                <option value="SUV">SUV</option>
+                                <option value="Utilitario">Utilitário</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Câmbio</label>
+                            <select id="cambio" class="form-select">
+                                <option value="Manual">Manual</option>
+                                <option value="Automatico">Automático</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-4">
+                            <label class="form-label">Lugares</label>
+                            <input type="number" id="lugares" class="form-control" value="5" min="1" max="20">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Diária (R$)</label>
+                            <input type="number" id="valorDiaria" class="form-control" value="0" min="0" step="0.01">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Consumo (km/l)</label>
+                            <input type="number" id="consumoKmLitro" class="form-control" value="0" min="0" step="0.1">
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-6">
                             <label class="form-label">Ano</label>
                             <input type="number" id="ano" class="form-control" min="1990" max="2030">
                         </div>
@@ -114,16 +150,23 @@
             Manutencao: '<span class="badge bg-warning text-dark">Manutenção</span>'
         };
 
+        let veiculosCache = [];
+
         async function carregarVeiculos(status = '') {
             const url = status ? `${API}/veiculos?status=${status}` : `${API}/veiculos`;
             const res = await fetchWithAuth(url);
             if (!res) return;
             const data = await res.json();
+            renderTabela(data);
+        }
+
+        function renderTabela(data) {
+            veiculosCache = data;
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
 
             if (!data.length) {
-                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="11" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
                 return;
             }
 
@@ -150,11 +193,15 @@
                             <td>${v.marca}</td>
                             <td>${v.ano}</td>
                             <td>${v.cor}</td>
+                            <td>${v.categoria ?? 'Economico'}</td>
+                            <td>${v.lugares ?? 5}</td>
+                            <td>${v.cambio ?? 'Manual'}</td>
+                            <td>R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}</td>
                             <td>${badgeStatus[v.status] || v.status}</td>
                             <td class="text-end">
                                 ${botoesManutencao}
                                 <button class="btn btn-sm btn-outline-secondary me-1"
-                                    onclick="abrirModalEditar(${v.id},'${v.placa}','${v.modelo}','${v.marca}',${v.ano},'${v.cor}')">
+                                    onclick="abrirModalEditar(${v.id})">
                                     Editar
                                 </button>
                                 ${isAdmin ? `
@@ -181,19 +228,31 @@
             document.getElementById('veiculoId').value = '';
             ['placa', 'marca', 'modelo', 'cor'].forEach(id => document.getElementById(id).value = '');
             document.getElementById('ano').value = new Date().getFullYear();
+            document.getElementById('categoria').value = 'Economico';
+            document.getElementById('cambio').value = 'Manual';
+            document.getElementById('lugares').value = 5;
+            document.getElementById('valorDiaria').value = 0;
+            document.getElementById('consumoKmLitro').value = 0;
             document.getElementById('placa').disabled = false;
             document.getElementById('alertaModal').classList.add('d-none');
         }
 
-        function abrirModalEditar(id, placa, modelo, marca, ano, cor) {
+        function abrirModalEditar(id) {
+            const v = veiculosCache.find(x => x.id === id);
+            if (!v) return;
             document.getElementById('modalTitulo').textContent = 'Editar Veículo';
-            document.getElementById('veiculoId').value = id;
-            document.getElementById('placa').value = placa;
+            document.getElementById('veiculoId').value = v.id;
+            document.getElementById('placa').value = v.placa;
             document.getElementById('placa').disabled = true;
-            document.getElementById('modelo').value = modelo;
-            document.getElementById('marca').value = marca;
-            document.getElementById('ano').value = ano;
-            document.getElementById('cor').value = cor;
+            document.getElementById('modelo').value = v.modelo;
+            document.getElementById('marca').value = v.marca;
+            document.getElementById('ano').value = v.ano;
+            document.getElementById('cor').value = v.cor;
+            document.getElementById('categoria').value = v.categoria ?? 'Economico';
+            document.getElementById('cambio').value = v.cambio ?? 'Manual';
+            document.getElementById('lugares').value = v.lugares ?? 5;
+            document.getElementById('valorDiaria').value = v.valorDiaria ?? 0;
+            document.getElementById('consumoKmLitro').value = v.consumoKmLitro ?? 0;
             document.getElementById('alertaModal').classList.add('d-none');
             new bootstrap.Modal(document.getElementById('modalVeiculo')).show();
         }
@@ -211,6 +270,11 @@
             const marca = document.getElementById('marca').value.trim();
             const ano = parseInt(document.getElementById('ano').value);
             const cor = document.getElementById('cor').value.trim();
+            const categoria = document.getElementById('categoria').value;
+            const cambio = document.getElementById('cambio').value;
+            const lugares = parseInt(document.getElementById('lugares').value) || 5;
+            const valorDiaria = parseFloat(document.getElementById('valorDiaria').value) || 0;
+            const consumoKmLitro = parseFloat(document.getElementById('consumoKmLitro').value) || 0;
             const alerta = document.getElementById('alertaModal');
 
             if (!modelo || !marca || !ano || !cor || (!id && !placa)) {
@@ -229,7 +293,7 @@
 
             const url = id ? `${API}/veiculos/${id}` : `${API}/veiculos`;
             const method = id ? 'PUT' : 'POST';
-            const body = id ? { modelo, marca, ano, cor } : { placa, modelo, marca, ano, cor };
+            const body = id ? { modelo, marca, ano, cor, categoria, lugares, cambio, valorDiaria, consumoKmLitro } : { placa, modelo, marca, ano, cor, categoria, lugares, cambio, valorDiaria, consumoKmLitro };
 
             const res = await fetchWithAuth(url, {
                 method,
