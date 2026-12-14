@@ -12,7 +12,10 @@ public record ContextoRecuperado(string Texto, List<string> Fontes);
 /// Recuperação de contexto do assistente (RAG sobre dados estruturados):
 /// quem busca o fato é o código, consultando o EF Core; o modelo apenas
 /// redige a resposta a partir deste contexto. CPF, e-mail e endereço
-/// nunca entram no contexto enviado ao modelo.
+/// nunca entram no contexto enviado ao modelo. As fontes são curtas
+/// (só a identificação do registro) e incluem apenas o que foi
+/// recuperado para aquela pergunta: sem resumo da frota nem listas
+/// que a pergunta não pediu.
 /// </summary>
 public class ContextoSglService
 {
@@ -28,42 +31,24 @@ public class ContextoSglService
         var hoje = DateTime.UtcNow.Date;
         var amanha = hoje.AddDays(1);
 
+        // Intenção da pergunta: cada seção só entra se foi pedida,
+        // para a fonte trazer somente o que foi usado na informação.
+        var querManutencao = Contem(q, "manutencao", "oficina", "quebrado");
+        var querDevolucoes = Contem(q, "devolu", "vence", "vencid", "atras", "entrega")
+            || (Contem(q, "hoje", "amanha") && Contem(q, "locacao", "carro", "veiculo", "cliente"));
+        var querAtivasExplicito = Contem(q, "ativa", "andamento", "alugad");
+        var querLocacoes = querAtivasExplicito || Contem(q, "locacao", "locacoes", "cliente");
+        var querResumo = Contem(q, "quantos", "quantidade", "total", "ocupacao", "resumo");
+        var querDisponiveis = Contem(q, "disponiv", "livre", "suv", "automatico", "manual",
+                "economico", "hatch", "seda", "picape", "minivan")
+            || (Contem(q, "carro", "veiculo", "frota")
+                && !querManutencao && !querDevolucoes && !querLocacoes && !querResumo);
+        querResumo = querResumo || (Contem(q, "frota") && !querDisponiveis);
+
         var veiculos = await _context.Veiculos.AsNoTracking().OrderBy(v => v.Id).ToListAsync();
         var disponiveis = veiculos.Where(v => v.Status == StatusVeiculo.Disponivel).ToList();
         var alugados = veiculos.Where(v => v.Status == StatusVeiculo.Alugado).ToList();
         var manutencao = veiculos.Where(v => v.Status == StatusVeiculo.Manutencao).ToList();
-
-        sb.AppendLine($"Resumo da frota: {veiculos.Count} veículos no total, " +
-                      $"{disponiveis.Count} disponíveis, {alugados.Count} alugados, " +
-                      $"{manutencao.Count} em manutenção.");
-        fontes.Add($"Dashboard da frota: {veiculos.Count} veículos, {disponiveis.Count} disponíveis, " +
-                   $"{alugados.Count} alugados, {manutencao.Count} em manutenção");
-
-        var querDisponiveis = Contem(q, "disponiv", "livre", "carro", "veiculo", "frota", "suv", "automatico", "manual");
-        if (querDisponiveis)
-        {
-            sb.AppendLine("Veículos disponíveis:");
-            if (disponiveis.Count == 0) sb.AppendLine("- nenhum veículo disponível no momento.");
-            foreach (var v in disponiveis.Take(20))
-            {
-                var linha = $"- Veículo #{v.Id}: {v.Marca} {v.Modelo} {v.Ano}, placa {v.Placa}, " +
-                            $"categoria {v.Categoria}, {v.Lugares} lugares, câmbio {v.Cambio}, " +
-                            $"diária R$ {v.ValorDiaria:0.00}, status {v.Status}.";
-                sb.AppendLine(linha);
-                fontes.Add($"Veículo #{v.Id} ({v.Marca} {v.Modelo}, placa {v.Placa}, {v.Status})");
-            }
-        }
-
-        if (Contem(q, "manutencao", "oficina", "quebrado"))
-        {
-            sb.AppendLine("Veículos em manutenção:");
-            if (manutencao.Count == 0) sb.AppendLine("- nenhum veículo em manutenção.");
-            foreach (var v in manutencao.Take(20))
-            {
-                sb.AppendLine($"- Veículo #{v.Id}: {v.Marca} {v.Modelo} {v.Ano}, placa {v.Placa}, status {v.Status}.");
-                fontes.Add($"Veículo #{v.Id} ({v.Marca} {v.Modelo}, placa {v.Placa}, {v.Status})");
-            }
-        }
 
         var locacoesAtivas = await _context.Locacoes.AsNoTracking()
             .Include(l => l.Veiculo)
@@ -71,7 +56,66 @@ public class ContextoSglService
             .OrderBy(l => l.DataDevolucaoPrevista)
             .ToListAsync();
 
-        if (Contem(q, "devolu", "vence", "vencid", "atras", "hoje", "amanha", "entrega"))
+        // Última locação de um cliente citado na pergunta (busca por palavra do nome).
+        var palavras = q.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => p.Length > 3).Distinct().ToList();
+        var doCliente = new List<LocadoraAPI.Models.Locacao>();
+        if (palavras.Count > 0)
+        {
+            var recentes = await _context.Locacoes.AsNoTracking()
+                .Include(l => l.Veiculo)
+                .OrderByDescending(l => l.CriadoEm)
+                .Take(100)
+                .ToListAsync();
+            doCliente = recentes
+                .Where(l => palavras.Any(p => Normalizar(l.NomeCliente).Contains(p)))
+                .Take(5)
+                .ToList();
+        }
+        var clienteCitado = doCliente.Count > 0;
+
+        if (querResumo)
+        {
+            sb.AppendLine($"Resumo da frota: {veiculos.Count} veículos no total, " +
+                          $"{disponiveis.Count} disponíveis, {alugados.Count} alugados, " +
+                          $"{manutencao.Count} em manutenção.");
+            fontes.Add("Resumo da frota");
+        }
+
+        if (querDisponiveis)
+        {
+            sb.AppendLine("Veículos disponíveis:");
+            if (disponiveis.Count == 0)
+            {
+                sb.AppendLine("- nenhum veículo disponível no momento.");
+                fontes.Add("Resumo da frota");
+            }
+            foreach (var v in disponiveis.Take(20))
+            {
+                var linha = $"- Veículo #{v.Id}: {v.Marca} {v.Modelo} {v.Ano}, placa {v.Placa}, " +
+                            $"categoria {v.Categoria}, {v.Lugares} lugares, câmbio {v.Cambio}, " +
+                            $"diária R$ {v.ValorDiaria:0.00}, status {v.Status}.";
+                sb.AppendLine(linha);
+                fontes.Add($"Veículo {v.Placa}");
+            }
+        }
+
+        if (querManutencao)
+        {
+            sb.AppendLine("Veículos em manutenção:");
+            if (manutencao.Count == 0)
+            {
+                sb.AppendLine("- nenhum veículo em manutenção.");
+                fontes.Add("Resumo da frota");
+            }
+            foreach (var v in manutencao.Take(20))
+            {
+                sb.AppendLine($"- Veículo #{v.Id}: {v.Marca} {v.Modelo} {v.Ano}, placa {v.Placa}, status {v.Status}.");
+                fontes.Add($"Veículo {v.Placa}");
+            }
+        }
+
+        if (querDevolucoes)
         {
             var vencidas = locacoesAtivas.Where(l => l.DataDevolucaoPrevista < hoje).ToList();
             var hojeLista = locacoesAtivas
@@ -83,8 +127,7 @@ public class ContextoSglService
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), devolução prevista " +
                               $"{l.DataDevolucaoPrevista:dd/MM/yyyy HH:mm}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id} (cliente {l.NomeCliente}, placa {l.Veiculo.Placa}, " +
-                           $"devolução {l.DataDevolucaoPrevista:dd/MM/yyyy})");
+                fontes.Add($"Locação #{l.Id}");
             }
 
             sb.AppendLine($"Locações vencidas (devolução prevista antes de hoje e ainda em andamento): {vencidas.Count}.");
@@ -93,53 +136,48 @@ public class ContextoSglService
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), devolução prevista " +
                               $"{l.DataDevolucaoPrevista:dd/MM/yyyy HH:mm}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id} vencida (cliente {l.NomeCliente}, placa {l.Veiculo.Placa}, " +
-                           $"prevista {l.DataDevolucaoPrevista:dd/MM/yyyy})");
+                fontes.Add($"Locação #{l.Id}");
             }
+
+            if (hojeLista.Count == 0 && vencidas.Count == 0)
+                fontes.Add("Locações em andamento");
         }
 
-        if (Contem(q, "locacao", "locacoes", "alugad", "ativa", "andamento", "cliente"))
+        // Com um cliente citado, a lista geral de ativas só entra se pedida
+        // explicitamente; senão a fonte traz só as locações desse cliente.
+        if (querLocacoes && (!clienteCitado || querAtivasExplicito))
         {
             sb.AppendLine($"Locações em andamento: {locacoesAtivas.Count}.");
+            if (locacoesAtivas.Count == 0)
+                fontes.Add("Locações em andamento");
             foreach (var l in locacoesAtivas.Take(20))
             {
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
                               $"devolução prevista {l.DataDevolucaoPrevista:dd/MM/yyyy}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id} (cliente {l.NomeCliente}, placa {l.Veiculo.Placa}, {l.Status})");
+                fontes.Add($"Locação #{l.Id}");
             }
         }
 
-        // Última locação de um cliente citado na pergunta (busca por palavra do nome).
-        var palavras = q.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(p => p.Length > 3).Distinct().ToList();
-        if (palavras.Count > 0)
+        if (clienteCitado)
         {
-            var recentes = await _context.Locacoes.AsNoTracking()
-                .Include(l => l.Veiculo)
-                .OrderByDescending(l => l.CriadoEm)
-                .Take(100)
-                .ToListAsync();
-            var doCliente = recentes
-                .Where(l => palavras.Any(p => Normalizar(l.NomeCliente).Contains(p)))
-                .Take(5)
-                .ToList();
-            if (doCliente.Count > 0)
+            sb.AppendLine("Locações recentes do cliente citado:");
+            foreach (var l in doCliente)
             {
-                sb.AppendLine("Locações recentes do cliente citado:");
-                foreach (var l in doCliente)
-                {
-                    sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
-                                  $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
-                                  $"devolução prevista {l.DataDevolucaoPrevista:dd/MM/yyyy}, status {l.Status}.");
-                    fontes.Add($"Locação #{l.Id} (cliente {l.NomeCliente}, placa {l.Veiculo.Placa}, {l.Status})");
-                }
+                sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
+                              $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
+                              $"devolução prevista {l.DataDevolucaoPrevista:dd/MM/yyyy}, status {l.Status}.");
+                fontes.Add($"Locação #{l.Id}");
             }
         }
 
-        if (fontes.Count == 1 && !querDisponiveis)
+        if (fontes.Count == 0)
         {
+            sb.AppendLine($"Resumo da frota: {veiculos.Count} veículos no total, " +
+                          $"{disponiveis.Count} disponíveis, {alugados.Count} alugados, " +
+                          $"{manutencao.Count} em manutenção.");
             sb.AppendLine("Nenhum registro específico foi recuperado para esta pergunta além do resumo da frota.");
+            fontes.Add("Resumo da frota");
         }
 
         return new ContextoRecuperado(sb.ToString().Trim(), fontes.Distinct().ToList());
