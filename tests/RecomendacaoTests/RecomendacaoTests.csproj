@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Testa a pontuação real do projeto, sem depender do EF Core. -->
+    <Compile Include="..\..\LocadoraAPI\IA\RecomendacaoPontuacao.cs" Link="RecomendacaoPontuacao.cs" />
+  </ItemGroup>
+</Project>
