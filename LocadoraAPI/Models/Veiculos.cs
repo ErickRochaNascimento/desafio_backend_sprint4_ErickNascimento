@@ -1,3 +1,4 @@
+using LocadoraAPI.IA;
 using LocadoraAPI.Models.Enums;
 
 namespace LocadoraAPI.Models;
@@ -10,6 +11,11 @@ public class Veiculo
 	public string Marca { get; set; } = string.Empty;
 	public int Ano { get; set; }
 	public string Cor { get; set; } = string.Empty;
+	public CategoriaVeiculo Categoria { get; set; } = CategoriaVeiculo.Economico;
+	public int Lugares { get; set; } = 5;
+	public TipoCambio Cambio { get; set; } = TipoCambio.Manual;
+	public decimal ValorDiaria { get; set; }
+	public decimal ConsumoKmLitro { get; set; }
 	public StatusVeiculo Status { get; set; } = StatusVeiculo.Disponivel;
 	public DateTime CriadoEm { get; set; } = DateTime.UtcNow;
 

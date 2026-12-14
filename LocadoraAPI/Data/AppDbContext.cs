@@ -1,3 +1,4 @@
+using LocadoraAPI.IA;
 using LocadoraAPI.Models;
 using LocadoraAPI.Models.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ public class AppDbContext : DbContext
     public DbSet<Usuario> Usuarios { get; set; }
     public DbSet<Veiculo> Veiculos { get; set; }
     public DbSet<Locacao> Locacoes { get; set; }
+    public DbSet<InteracaoIA> InteracoesIA { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,6 +39,10 @@ public class AppDbContext : DbContext
             e.Property(v => v.Marca).IsRequired().HasMaxLength(50);
             e.Property(v => v.Cor).IsRequired().HasMaxLength(30);
             e.Property(v => v.Status).HasConversion<string>();
+            e.Property(v => v.Categoria).HasConversion<string>().HasMaxLength(30);
+            e.Property(v => v.Cambio).HasConversion<string>().HasMaxLength(20);
+            e.Property(v => v.ValorDiaria).HasColumnType("decimal(10,2)");
+            e.Property(v => v.ConsumoKmLitro).HasColumnType("decimal(5,2)");
         });
 
         modelBuilder.Entity<Locacao>(e =>
@@ -55,6 +61,18 @@ public class AppDbContext : DbContext
              .WithMany(u => u.Locacoes)
              .HasForeignKey(l => l.UsuarioId)
              .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<InteracaoIA>(e =>
+        {
+            e.HasKey(i => i.Id);
+            e.Property(i => i.Tipo).IsRequired().HasMaxLength(30);
+            e.Property(i => i.Pergunta).IsRequired().HasMaxLength(1000);
+            e.Property(i => i.Resposta).IsRequired().HasMaxLength(4000);
+            e.Property(i => i.Fontes).HasMaxLength(2000);
+            e.Property(i => i.Modelo).HasMaxLength(100);
+            e.HasIndex(i => i.CriadoEm);
+            e.HasIndex(i => i.UsuarioId);
         });
 
         modelBuilder.Entity<Usuario>().HasData(new Usuario

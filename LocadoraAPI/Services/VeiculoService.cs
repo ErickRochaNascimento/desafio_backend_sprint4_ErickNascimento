@@ -1,5 +1,6 @@
 using LocadoraAPI.Data;
 using LocadoraAPI.DTOs.Veiculo;
+using LocadoraAPI.IA;
 using LocadoraAPI.Models;
 using LocadoraAPI.Models.Enums;
 using LocadoraAPI.Services.Interfaces;
@@ -54,6 +55,11 @@ public class VeiculoService : IVeiculoService
             Marca = dto.Marca,
             Ano = dto.Ano,
             Cor = dto.Cor,
+            Categoria = ParseCategoria(dto.Categoria),
+            Lugares = dto.Lugares > 0 ? dto.Lugares : 5,
+            Cambio = ParseCambio(dto.Cambio),
+            ValorDiaria = dto.ValorDiaria,
+            ConsumoKmLitro = dto.ConsumoKmLitro,
             Status = StatusVeiculo.Disponivel
         };
 
@@ -72,6 +78,11 @@ public class VeiculoService : IVeiculoService
         veiculo.Marca = dto.Marca;
         veiculo.Ano = dto.Ano;
         veiculo.Cor = dto.Cor;
+        veiculo.Categoria = ParseCategoria(dto.Categoria);
+        veiculo.Lugares = dto.Lugares > 0 ? dto.Lugares : veiculo.Lugares;
+        veiculo.Cambio = ParseCambio(dto.Cambio);
+        veiculo.ValorDiaria = dto.ValorDiaria;
+        veiculo.ConsumoKmLitro = dto.ConsumoKmLitro;
 
         await _context.SaveChangesAsync();
         return ToDto(veiculo);
@@ -138,7 +149,18 @@ public class VeiculoService : IVeiculoService
         Marca = v.Marca,
         Ano = v.Ano,
         Cor = v.Cor,
+        Categoria = v.Categoria.ToString(),
+        Lugares = v.Lugares,
+        Cambio = v.Cambio.ToString(),
+        ValorDiaria = v.ValorDiaria,
+        ConsumoKmLitro = v.ConsumoKmLitro,
         Status = v.Status.ToString(),
         CriadoEm = v.CriadoEm
     };
+
+    private static CategoriaVeiculo ParseCategoria(string? valor)
+        => Enum.TryParse<CategoriaVeiculo>(valor, true, out var c) ? c : CategoriaVeiculo.Economico;
+
+    private static TipoCambio ParseCambio(string? valor)
+        => Enum.TryParse<TipoCambio>(valor, true, out var c) ? c : TipoCambio.Manual;
 }
