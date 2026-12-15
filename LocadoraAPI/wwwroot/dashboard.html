@@ -225,6 +225,13 @@
         // a sexta apaga a primeira). A nova abre e as anteriores recolhem;
         // clicar na pergunta alterna a resposta.
         let chatContador = 0;
+        function alternarChatResposta(id) {
+            const caixa = document.getElementById('chatRespostas');
+            const alvo = document.getElementById(id + 'Resposta');
+            const estavaAberta = alvo && !alvo.classList.contains('d-none');
+            caixa.querySelectorAll('.chat-resposta').forEach(el => el.classList.add('d-none'));
+            if (alvo && !estavaAberta) alvo.classList.remove('d-none');
+        }
         async function perguntarIa() {
             const input = document.getElementById('chatPergunta');
             const pergunta = input.value.trim();
@@ -237,7 +244,7 @@
             caixa.insertAdjacentHTML('beforeend',
                 `<div class="border rounded mb-2" id="${id}">` +
                 `<button type="button" class="btn btn-light w-100 text-start py-2 chat-pergunta" ` +
-                `onclick="document.getElementById('${id}Resposta').classList.toggle('d-none')">` +
+                `onclick="alternarChatResposta('${id}')">` +
                 `<strong>Você:</strong> ${escaparHtml(pergunta)}</button>` +
                 `<div class="chat-resposta px-3 py-2" id="${id}Resposta" style="white-space:pre-wrap">` +
                 `<span class="text-muted">Consultando...</span></div></div>`);

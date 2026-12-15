@@ -68,7 +68,13 @@ public class ContextoSglService
                 .Take(100)
                 .ToListAsync();
             doCliente = recentes
-                .Where(l => palavras.Any(p => Normalizar(l.NomeCliente).Contains(p)))
+                .Where(l =>
+                {
+                    var nome = Normalizar(l.NomeCliente);
+                    var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    return partes.Count(parte => parte.Length > 3 && palavras.Contains(parte)) >= 2
+                           || q.Contains(nome);
+                })
                 .Take(5)
                 .ToList();
         }
@@ -96,8 +102,9 @@ public class ContextoSglService
                             $"categoria {v.Categoria}, {v.Lugares} lugares, câmbio {v.Cambio}, " +
                             $"diária R$ {v.ValorDiaria:0.00}, status {v.Status}.";
                 sb.AppendLine(linha);
-                fontes.Add($"Veículo {v.Placa}");
             }
+            if (disponiveis.Count > 0)
+                fontes.Add($"Veículos disponíveis ({disponiveis.Count})");
         }
 
         if (querManutencao)
@@ -109,10 +116,11 @@ public class ContextoSglService
                 fontes.Add("Resumo da frota");
             }
             foreach (var v in manutencao.Take(20))
-            {
                 sb.AppendLine($"- Veículo #{v.Id}: {v.Marca} {v.Modelo} {v.Ano}, placa {v.Placa}, status {v.Status}.");
-                fontes.Add($"Veículo {v.Placa}");
-            }
+            if (manutencao.Count == 1)
+                fontes.Add($"Veículo {manutencao[0].Placa}");
+            else if (manutencao.Count > 1)
+                fontes.Add($"Veículos em manutenção ({manutencao.Count})");
         }
 
         if (querDevolucoes)
@@ -123,21 +131,23 @@ public class ContextoSglService
 
             sb.AppendLine($"Devoluções previstas para hoje ({hoje:dd/MM/yyyy}): {hojeLista.Count}.");
             foreach (var l in hojeLista.Take(20))
-            {
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), devolução prevista " +
                               $"{l.DataDevolucaoPrevista:dd/MM/yyyy HH:mm}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id}");
-            }
+            if (hojeLista.Count == 1)
+                fontes.Add($"Locação #{hojeLista[0].Id}");
+            else if (hojeLista.Count > 1)
+                fontes.Add($"Devoluções de hoje ({hojeLista.Count})");
 
             sb.AppendLine($"Locações vencidas (devolução prevista antes de hoje e ainda em andamento): {vencidas.Count}.");
             foreach (var l in vencidas.Take(20))
-            {
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), devolução prevista " +
                               $"{l.DataDevolucaoPrevista:dd/MM/yyyy HH:mm}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id}");
-            }
+            if (vencidas.Count == 1)
+                fontes.Add($"Locação #{vencidas[0].Id}");
+            else if (vencidas.Count > 1)
+                fontes.Add($"Locações vencidas ({vencidas.Count})");
 
             if (hojeLista.Count == 0 && vencidas.Count == 0)
                 fontes.Add("Locações em andamento");
@@ -145,30 +155,29 @@ public class ContextoSglService
 
         // Com um cliente citado, a lista geral de ativas só entra se pedida
         // explicitamente; senão a fonte traz só as locações desse cliente.
-        if (querLocacoes && (!clienteCitado || querAtivasExplicito))
+        if (querLocacoes && (!clienteCitado || querAtivasExplicito)
+            && (!querDevolucoes || querAtivasExplicito))
         {
             sb.AppendLine($"Locações em andamento: {locacoesAtivas.Count}.");
             if (locacoesAtivas.Count == 0)
                 fontes.Add("Locações em andamento");
             foreach (var l in locacoesAtivas.Take(20))
-            {
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
                               $"devolução prevista {l.DataDevolucaoPrevista:dd/MM/yyyy}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id}");
-            }
+            if (locacoesAtivas.Count > 0)
+                fontes.Add($"Locações em andamento ({locacoesAtivas.Count})");
         }
 
         if (clienteCitado)
         {
             sb.AppendLine("Locações recentes do cliente citado:");
             foreach (var l in doCliente)
-            {
                 sb.AppendLine($"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
                               $"devolução prevista {l.DataDevolucaoPrevista:dd/MM/yyyy}, status {l.Status}.");
-                fontes.Add($"Locação #{l.Id}");
-            }
+            // Fonte curta: só a locação mais recente do cliente citado.
+            fontes.Add($"Locação #{doCliente[0].Id}");
         }
 
         if (fontes.Count == 0)
