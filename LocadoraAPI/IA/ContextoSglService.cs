@@ -73,6 +73,7 @@ public class ContextoSglService
                     var nome = Normalizar(l.NomeCliente);
                     var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     return partes.Count(parte => parte.Length > 3 && palavras.Contains(parte)) >= 2
+                           || (partes.Length > 0 && palavras.Contains(partes[0]))
                            || q.Contains(nome);
                 })
                 .Take(5)

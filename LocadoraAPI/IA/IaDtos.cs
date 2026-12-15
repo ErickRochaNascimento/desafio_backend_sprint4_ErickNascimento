@@ -3,6 +3,15 @@ namespace LocadoraAPI.IA;
 public class ChatIaRequestDto
 {
     public string Pergunta { get; set; } = string.Empty;
+    // Conversa anterior (perguntas e respostas), para a pergunta nova
+    // aproveitar o contexto quando ela não traz a informação completa.
+    public List<ChatIaHistoricoDto> Historico { get; set; } = new();
+}
+
+public class ChatIaHistoricoDto
+{
+    public string Pergunta { get; set; } = string.Empty;
+    public string Resposta { get; set; } = string.Empty;
 }
 
 public class ChatIaResponseDto

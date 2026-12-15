@@ -315,7 +315,7 @@
 
         async function alterarManutencao(id, emManutencao) {
             const acao = emManutencao ? 'enviar para manutenção' : 'disponibilizar';
-            if (!confirm(`Deseja realmente ${acao} este veículo?`)) return;
+            if (!await confirmarModal(`Deseja realmente ${acao} este veículo?`)) return;
 
             const endpoint = emManutencao ? 'manutencao' : 'disponivel';
             const res = await fetchWithAuth(`${API}/veiculos/${id}/${endpoint}`, {
@@ -335,7 +335,7 @@
         }
 
         async function excluirVeiculo(id, placa) {
-            if (!confirm(`Excluir o veículo ${placa}?`)) return;
+            if (!await confirmarModal(`Excluir o veículo ${placa}?`, 'Excluir')) return;
 
             const res = await fetchWithAuth(`${API}/veiculos/${id}`, {
                 method: 'DELETE'

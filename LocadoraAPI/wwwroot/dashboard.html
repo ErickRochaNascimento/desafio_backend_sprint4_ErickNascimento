@@ -225,6 +225,7 @@
         // a sexta apaga a primeira). A nova abre e as anteriores recolhem;
         // clicar na pergunta alterna a resposta.
         let chatContador = 0;
+        const chatHistorico = []; // últimas perguntas/respostas, para a nova usar o contexto
         function alternarChatResposta(id) {
             const caixa = document.getElementById('chatRespostas');
             const alvo = document.getElementById(id + 'Resposta');
@@ -253,13 +254,15 @@
             try {
                 const res = await fetchWithAuth(`${API}/ia/chat`, {
                     method: 'POST',
-                    body: JSON.stringify({ pergunta })
+                    body: JSON.stringify({ pergunta, historico: chatHistorico.slice(-5) })
                 });
                 if (!res || !res.ok) throw new Error('falha');
                 const data = await res.json();
                 const fontes = (data.fontes || []).length
                     ? `<div class="text-muted mt-1" style="font-size:.72rem">Fontes: ${data.fontes.map(escaparHtml).join(' | ')}</div>` : '';
                 if (respostaEl) respostaEl.innerHTML = escaparHtml(data.resposta) + fontes;
+                chatHistorico.push({ pergunta, resposta: data.resposta });
+                while (chatHistorico.length > 5) chatHistorico.shift();
             } catch (e) {
                 if (respostaEl) respostaEl.innerHTML = '<span class="text-warning">Assistente indisponível no momento. Tente novamente.</span>';
             }

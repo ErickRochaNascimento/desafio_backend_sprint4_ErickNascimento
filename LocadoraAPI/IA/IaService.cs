@@ -8,7 +8,7 @@ namespace LocadoraAPI.IA;
 
 public interface IIaService
 {
-    Task<ChatIaResponseDto> ChatAsync(string pergunta, int usuarioId);
+    Task<ChatIaResponseDto> ChatAsync(string pergunta, List<ChatIaHistoricoDto>? historico, int usuarioId);
     Task<InsightIaDto> InsightsAsync(int usuarioId, bool forcarAtualizacao = false);
     Task<RecomendacaoIaResponseDto> RecomendarAsync(RecomendacaoIaRequestDto dto, int usuarioId);
 }
@@ -39,13 +39,27 @@ public class IaService : IIaService
         _logger = logger;
     }
 
-    public async Task<ChatIaResponseDto> ChatAsync(string pergunta, int usuarioId)
+    public async Task<ChatIaResponseDto> ChatAsync(string pergunta, List<ChatIaHistoricoDto>? historico, int usuarioId)
     {
         var cronometro = Stopwatch.StartNew();
         pergunta = (pergunta ?? string.Empty).Trim();
         if (pergunta.Length > 500) pergunta = pergunta[..500];
 
-        var contexto = await _contexto.MontarAsync(pergunta);
+        // Contexto da conversa: se a pergunta nova é curta ou não traz o
+        // assunto (ex.: "qual locação é essa?"), a busca de dados usa também
+        // as perguntas anteriores, para recuperar o mesmo cliente/registro.
+        var anteriores = (historico ?? new List<ChatIaHistoricoDto>())
+            .Where(h => !string.IsNullOrWhiteSpace(h.Pergunta))
+            .TakeLast(5).ToList();
+        var perguntaBusca = anteriores.Count == 0
+            ? pergunta
+            : string.Join(" ", anteriores.Select(h => h.Pergunta)) + " " + pergunta;
+        var contexto = await _contexto.MontarAsync(perguntaBusca);
+        var conversaAnterior = anteriores.Count == 0 ? string.Empty
+            : "Conversa anterior (use como contexto: se a pergunta nova não disser de quem ou do que se trata, " +
+              "refere-se ao assunto das perguntas anteriores):\n" +
+              string.Join("\n", anteriores.Select(h =>
+                  $"- Funcionário: {h.Pergunta}\n  Assistente: {h.Resposta}")) + "\n\n";
 
         var prompt =
             "Você é o assistente interno de uma locadora de veículos (SGL). " +
@@ -53,12 +67,13 @@ public class IaService : IIaService
             "Não invente veículos, clientes, datas ou números. Se o contexto não tiver a resposta, diga que " +
             "não encontrou essa informação nos dados. Cite as fontes entre colchetes quando usar um registro. " +
             "Você apenas informa e sugere: nunca crie, conclua ou cancele locações.\n\n" +
+            conversaAnterior +
             $"Contexto recuperado do sistema:\n{contexto.Texto}\n\nPergunta do funcionário: {pergunta}";
 
         var resultado = await _provedor.GerarTextoAsync(prompt);
         var disponivel = resultado is not null;
         var resposta = disponivel
-            ? resultado!.Texto
+            ? resultado!.Texto.Replace("**", string.Empty)
             : "O assistente de IA está indisponível no momento (chave não configurada ou falha do provedor). " +
               "Com base nos dados recuperados do sistema:\n" + contexto.Texto;
 
@@ -140,7 +155,7 @@ public class IaService : IIaService
         var resultado = await _provedor.GerarTextoAsync(prompt);
         var insight = new InsightIaDto
         {
-            Texto = resultado?.Texto ?? textoDeterministico,
+            Texto = resultado?.Texto.Replace("**", string.Empty) ?? textoDeterministico,
             IaDisponivel = resultado is not null,
             Modelo = _provedor.Modelo,
             GeradoEm = DateTime.UtcNow,
@@ -234,7 +249,7 @@ public class IaService : IIaService
 
         var resposta = new RecomendacaoIaResponseDto
         {
-            Justificativa = resultado?.Texto ?? justificativaDeterministica,
+            Justificativa = resultado?.Texto.Replace("**", string.Empty) ?? justificativaDeterministica,
             IaDisponivel = resultado is not null,
             Modelo = _provedor.Modelo,
             Veiculos = recomendados

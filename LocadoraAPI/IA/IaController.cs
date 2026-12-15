@@ -27,7 +27,7 @@ public class IaController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.Pergunta))
             return BadRequest(new { mensagem = "Informe uma pergunta." });
 
-        return Ok(await _iaService.ChatAsync(dto.Pergunta, UsuarioId));
+        return Ok(await _iaService.ChatAsync(dto.Pergunta, dto.Historico, UsuarioId));
     }
 
     [HttpGet("insights")]

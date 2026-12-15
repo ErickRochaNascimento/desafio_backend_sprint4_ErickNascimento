@@ -496,21 +496,21 @@
 
         // ── AÇÕES NA TABELA ──
         async function concluir(id) {
-            if (!confirm('Confirmar devolução do veículo?')) return;
+            if (!await confirmarModal('Confirmar devolução do veículo?', 'Confirmar devolução')) return;
             const res = await fetchWithAuth(`${API}/locacoes/${id}/concluir`, { method: 'PUT' });
             if (res) carregarLocacoes();
         }
 
         async function cancelar(id) {
-            if (!confirm('Cancelar esta locação?')) return;
+            if (!await confirmarModal('Cancelar esta locação?', 'Cancelar locação')) return;
             const res = await fetchWithAuth(`${API}/locacoes/${id}/cancelar`, { method: 'PUT' });
             if (!res) return;
             if (res.ok) { carregarLocacoes(); }
-            else { const d = await res.json(); alert(d.mensagem || 'Erro.'); }
+            else { const d = await res.json(); await avisoModal(d.mensagem || 'Erro.'); }
         }
 
         async function excluir(id) {
-            if (!confirm('Excluir esta locação permanentemente?')) return;
+            if (!await confirmarModal('Excluir esta locação permanentemente?', 'Excluir')) return;
             const res = await fetchWithAuth(`${API}/locacoes/${id}`, { method: 'DELETE' });
             if (res) carregarLocacoes();
         }

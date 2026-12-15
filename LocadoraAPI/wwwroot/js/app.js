@@ -122,3 +122,36 @@ function renderNavbar(paginaAtiva) {
             </div>
         </nav>`;
 }
+// Modal de confirmação/aviso no visual do site (substitui confirm()/alert() nativos)
+function mostrarModalConfirmacao(mensagem, textoBotao, mostrarCancelar) {
+    return new Promise(resolve => {
+        document.getElementById('modalConfirmacaoSgl')?.remove();
+        const div = document.createElement('div');
+        div.innerHTML =
+            '<div class="modal fade" id="modalConfirmacaoSgl" tabindex="-1">' +
+            '<div class="modal-dialog modal-dialog-centered"><div class="modal-content">' +
+            '<div class="modal-header"><h5 class="modal-title">SGL</h5>' +
+            '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>' +
+            '<div class="modal-body"></div>' +
+            '<div class="modal-footer">' +
+            (mostrarCancelar ? '<button type="button" class="btn btn-outline-secondary" data-resposta="nao">Cancelar</button>' : '') +
+            '<button type="button" class="btn btn-dark" data-resposta="sim"></button>' +
+            '</div></div></div></div>';
+        document.body.appendChild(div.firstElementChild);
+        const modalEl = document.getElementById('modalConfirmacaoSgl');
+        modalEl.querySelector('.modal-body').textContent = mensagem;
+        modalEl.querySelector('[data-resposta="sim"]').textContent = textoBotao;
+        const modal = new bootstrap.Modal(modalEl);
+        let resposta = false;
+        modalEl.querySelectorAll('[data-resposta]').forEach(btn =>
+            btn.addEventListener('click', () => { resposta = btn.dataset.resposta === 'sim'; modal.hide(); }));
+        modalEl.addEventListener('hidden.bs.modal', () => { modalEl.remove(); resolve(resposta); }, { once: true });
+        modal.show();
+    });
+}
+function confirmarModal(mensagem, textoBotao = 'Confirmar') {
+    return mostrarModalConfirmacao(mensagem, textoBotao, true);
+}
+function avisoModal(mensagem) {
+    return mostrarModalConfirmacao(mensagem, 'OK', false);
+}

@@ -199,7 +199,7 @@
         }
 
         async function excluirFuncionario(id, nome) {
-            if (!confirm(`Excluir o funcionário "${nome}"?`)) return;
+            if (!await confirmarModal(`Excluir o funcionário "${nome}"?`, 'Excluir')) return;
 
             const res = await fetchWithAuth(`${API}/usuarios/${id}`, {
                 method: 'DELETE'
