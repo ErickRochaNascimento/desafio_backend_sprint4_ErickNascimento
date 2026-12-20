@@ -33,12 +33,23 @@ Verificar("motivos explicam a pontuação", motivosEco.Count >= 3);
 var criteriosFamilia = new CriteriosRecomendacao(7, "Automatico", null, "viagem", 400m);
 var (pontosSuvFamilia, _) = RecomendacaoPontuacao.Pontuar(suv, criteriosFamilia);
 Verificar("SUV atende família de 7 lugares",
-    RecomendacaoPontuacao.AtendeFiltro(suv, criteriosFamilia) && pontosSuvFamilia > 80);
+    RecomendacaoPontuacao.AtendeFiltro(suv, criteriosFamilia) && pontosSuvFamilia > 60);
 
 // Sem orçamento e sem preferências, a pontuação continua válida (fallback de critérios).
 var (pontosSemCriterio, _) = RecomendacaoPontuacao.Pontuar(economico,
     new CriteriosRecomendacao(5, null, null, null, 0));
-Verificar("pontuação sem orçamento/preferências é positiva", pontosSemCriterio > 50);
+Verificar("pontuação sem orçamento/preferências é positiva", pontosSemCriterio > 30);
+
+// Nota sempre na escala de 0 a 100, mesmo no melhor caso possível.
+var perfeito = new VeiculoPontuavel(4, "Economico", 5, "Manual", 50m, 16m, 2025);
+var (pontosPerfeito, _) = RecomendacaoPontuacao.Pontuar(perfeito,
+    new CriteriosRecomendacao(5, "Manual", null, "cidade", 500m));
+Verificar("nota máxima não passa de 100", pontosPerfeito <= 100 && pontosPerfeito > 90);
+
+// Veículo que não atende (lugares/orçamento) pontua menos que o que atende:
+// é a base para mostrar o mais próximo quando nenhum atende a tudo.
+var (pontosUtilitario, _) = RecomendacaoPontuacao.Pontuar(utilitario, criteriosCidade);
+Verificar("quem não atende pontua menos que quem atende", pontosUtilitario < pontosEco);
 
 Console.WriteLine(falhas == 0 ? "Todos os testes passaram." : $"{falhas} teste(s) falharam.");
 return falhas;

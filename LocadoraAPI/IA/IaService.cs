@@ -2,40 +2,35 @@ using System.Diagnostics;
 using LocadoraAPI.Data;
 using LocadoraAPI.Models.Enums;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace LocadoraAPI.IA;
 
 public interface IIaService
 {
     Task<ChatIaResponseDto> ChatAsync(string pergunta, List<ChatIaHistoricoDto>? historico, int usuarioId);
-    Task<InsightIaDto> InsightsAsync(int usuarioId, bool forcarAtualizacao = false);
     Task<RecomendacaoIaResponseDto> RecomendarAsync(RecomendacaoIaRequestDto dto, int usuarioId);
 }
 
 /// <summary>
-/// Serviço único de IA do SGL (Sprint 08): assistente com RAG, insights
-/// gerenciais e recomendação de veículo. Regras de governança:
+/// Serviço único de IA do SGL (Sprint 08): assistente com RAG e
+/// recomendação de veículo. Regras de governança:
 /// a IA nunca cria, conclui ou cancela locação; CPF, e-mail e endereço
 /// nunca são enviados ao modelo; sem chave ou com falha do provedor,
 /// cada recurso responde com texto determinístico (fallback), sem erro 500.
 /// </summary>
 public class IaService : IIaService
 {
-    private const string ChaveCacheInsights = "ia-insights";
     private readonly AppDbContext _context;
     private readonly ContextoSglService _contexto;
     private readonly IProvedorIa _provedor;
-    private readonly IMemoryCache _cache;
     private readonly ILogger<IaService> _logger;
 
     public IaService(AppDbContext context, ContextoSglService contexto,
-        IProvedorIa provedor, IMemoryCache cache, ILogger<IaService> logger)
+        IProvedorIa provedor, ILogger<IaService> logger)
     {
         _context = context;
         _contexto = contexto;
         _provedor = provedor;
-        _cache = cache;
         _logger = logger;
     }
 
@@ -45,15 +40,19 @@ public class IaService : IIaService
         pergunta = (pergunta ?? string.Empty).Trim();
         if (pergunta.Length > 500) pergunta = pergunta[..500];
 
-        // Contexto da conversa: se a pergunta nova é curta ou não traz o
-        // assunto (ex.: "qual locação é essa?"), a busca de dados usa também
-        // as perguntas anteriores, para recuperar o mesmo cliente/registro.
+        // Contexto da conversa: últimas 10 perguntas/respostas. A busca de
+        // dados usa a pergunta atual; só recorre à pergunta anterior quando
+        // a atual é vaga (curta ou com referência, ex.: "qual locação é
+        // essa?"), para não misturar assuntos antigos na recuperação.
         var anteriores = (historico ?? new List<ChatIaHistoricoDto>())
             .Where(h => !string.IsNullOrWhiteSpace(h.Pergunta))
-            .TakeLast(5).ToList();
-        var perguntaBusca = anteriores.Count == 0
+            .TakeLast(10).ToList();
+        var perguntaVaga = pergunta.Length < 40
+            || new[] { "esse", "essa", "isso", "ele", "ela", "dele", "dela", "qual locacao", "e o ", "e a " }
+                .Any(t => pergunta.ToLowerInvariant().Contains(t));
+        var perguntaBusca = anteriores.Count == 0 || !perguntaVaga
             ? pergunta
-            : string.Join(" ", anteriores.Select(h => h.Pergunta)) + " " + pergunta;
+            : anteriores[^1].Pergunta + " " + pergunta;
         var contexto = await _contexto.MontarAsync(perguntaBusca);
         var conversaAnterior = anteriores.Count == 0 ? string.Empty
             : "Conversa anterior (use como contexto: se a pergunta nova não disser de quem ou do que se trata, " +
@@ -65,7 +64,8 @@ public class IaService : IIaService
             "Você é o assistente interno de uma locadora de veículos (SGL). " +
             "Responda em português brasileiro, de forma curta e direta, SOMENTE com base no contexto abaixo. " +
             "Não invente veículos, clientes, datas ou números. Se o contexto não tiver a resposta, diga que " +
-            "não encontrou essa informação nos dados. Cite as fontes entre colchetes quando usar um registro. " +
+            "não encontrou essa informação nos dados. Quando o contexto trouxer uma lista (clientes, veículos, " +
+            "locações), liste os itens pedidos em vez de resumir demais. Cite as fontes entre colchetes quando usar um registro. " +
             "Você apenas informa e sugere: nunca crie, conclua ou cancele locações.\n\n" +
             conversaAnterior +
             $"Contexto recuperado do sistema:\n{contexto.Texto}\n\nPergunta do funcionário: {pergunta}";
@@ -90,88 +90,6 @@ public class IaService : IIaService
         };
     }
 
-    public async Task<InsightIaDto> InsightsAsync(int usuarioId, bool forcarAtualizacao = false)
-    {
-        if (!forcarAtualizacao && _cache.TryGetValue(ChaveCacheInsights, out InsightIaDto? emCache)
-            && emCache is not null)
-        {
-            return emCache;
-        }
-
-        var cronometro = Stopwatch.StartNew();
-        var hoje = DateTime.UtcNow.Date;
-        var amanha = hoje.AddDays(1);
-
-        var veiculos = await _context.Veiculos.AsNoTracking().ToListAsync();
-        var locacoes = await _context.Locacoes.AsNoTracking().ToListAsync();
-
-        var total = veiculos.Count;
-        var disponiveis = veiculos.Count(v => v.Status == StatusVeiculo.Disponivel);
-        var alugados = veiculos.Count(v => v.Status == StatusVeiculo.Alugado);
-        var manutencao = veiculos.Count(v => v.Status == StatusVeiculo.Manutencao);
-        var ocupacao = total == 0 ? 0m : Math.Round(alugados * 100m / total, 1);
-        var ativas = locacoes.Count(l => l.Status == StatusLocacao.EmAndamento);
-        var devolucoesHoje = locacoes.Count(l => l.Status == StatusLocacao.EmAndamento
-            && l.DataDevolucaoPrevista >= hoje && l.DataDevolucaoPrevista < amanha);
-        var vencidas = locacoes.Count(l => l.Status == StatusLocacao.EmAndamento
-            && l.DataDevolucaoPrevista < hoje);
-        var abertasHoje = locacoes.Count(l => l.CriadoEm >= hoje && l.CriadoEm < amanha
-            && l.Status == StatusLocacao.EmAndamento);
-        var devolvidasHoje = locacoes.Count(l => l.DataDevolucaoReal >= hoje
-            && l.DataDevolucaoReal < amanha && l.Status == StatusLocacao.Concluida);
-        var canceladasHoje = locacoes.Count(l => l.CriadoEm >= hoje && l.CriadoEm < amanha
-            && l.Status == StatusLocacao.Cancelada);
-
-        var numeros = new Dictionary<string, decimal>
-        {
-            ["totalVeiculos"] = total,
-            ["disponiveis"] = disponiveis,
-            ["alugados"] = alugados,
-            ["emManutencao"] = manutencao,
-            ["ocupacaoPercentual"] = ocupacao,
-            ["locacoesAtivas"] = ativas,
-            ["devolucoesHoje"] = devolucoesHoje,
-            ["locacoesVencidas"] = vencidas,
-            ["abertasHoje"] = abertasHoje,
-            ["devolvidasHoje"] = devolvidasHoje,
-            ["canceladasHoje"] = canceladasHoje
-        };
-
-        var textoDeterministico =
-            $"A frota tem {total} veículos: {disponiveis} disponíveis, {alugados} alugados " +
-            $"({ocupacao:0.0}% de ocupação) e {manutencao} em manutenção. " +
-            $"Há {ativas} locações em andamento, {devolucoesHoje} devoluções previstas para hoje " +
-            $"e {vencidas} locações vencidas. Hoje foram abertas {abertasHoje}, devolvidas " +
-            $"{devolvidasHoje} e canceladas {canceladasHoje}." +
-            (vencidas > 0 ? " Atenção: há locações vencidas para cobrar a devolução." : "") +
-            (manutencao > 0 ? " Verifique os veículos em manutenção para não travar a frota." : "");
-
-        var prompt =
-            "Você é um analista de uma locadora de veículos. Escreva um resumo gerencial curto " +
-            "(3 a 5 frases, português brasileiro) usando SOMENTE os números abaixo, sem inventar nada. " +
-            "Destaque alertas quando houver locações vencidas ou veículos em manutenção.\n\n" +
-            string.Join("\n", numeros.Select(n => $"- {n.Key}: {n.Value}"));
-
-        var resultado = await _provedor.GerarTextoAsync(prompt);
-        var insight = new InsightIaDto
-        {
-            Texto = resultado?.Texto.Replace("**", string.Empty) ?? textoDeterministico,
-            IaDisponivel = resultado is not null,
-            Modelo = _provedor.Modelo,
-            GeradoEm = DateTime.UtcNow,
-            Numeros = numeros
-        };
-
-        _cache.Set(ChaveCacheInsights, insight, TimeSpan.FromMinutes(5));
-
-        cronometro.Stop();
-        await RegistrarAsync(usuarioId, "insights", "Resumo gerencial do dashboard",
-            insight.Texto, "Dashboard: " + string.Join(", ", numeros.Select(n => $"{n.Key}={n.Value}")),
-            cronometro.ElapsedMilliseconds, resultado);
-
-        return insight;
-    }
-
     public async Task<RecomendacaoIaResponseDto> RecomendarAsync(
         RecomendacaoIaRequestDto dto, int usuarioId)
     {
@@ -183,14 +101,21 @@ public class IaService : IIaService
             .Where(v => v.Status == StatusVeiculo.Disponivel)
             .ToListAsync();
 
-        var recomendados = disponiveis
+        var pontuados = disponiveis
             .Select(v => new
             {
                 Veiculo = v,
                 Pontuavel = new VeiculoPontuavel(v.Id, v.Categoria.ToString(), v.Lugares,
                     v.Cambio.ToString(), v.ValorDiaria, v.ConsumoKmLitro, v.Ano)
             })
+            .ToList();
+        var queAtendem = pontuados
             .Where(x => RecomendacaoPontuacao.AtendeFiltro(x.Pontuavel, criterios))
+            .ToList();
+        // Se nenhum disponível atender a todos os critérios, mostra os
+        // mais próximos (maior nota), sinalizados como aproximados.
+        var aproximado = queAtendem.Count == 0 && pontuados.Count > 0;
+        var recomendados = (aproximado ? pontuados : queAtendem)
             .Select(x =>
             {
                 var (pontuacao, motivos) = RecomendacaoPontuacao.Pontuar(x.Pontuavel, criterios);
@@ -219,16 +144,17 @@ public class IaService : IIaService
         if (recomendados.Count == 0)
         {
             justificativaDeterministica =
-                "Nenhum veículo disponível atende aos critérios informados. " +
-                "Ajuste lugares ou orçamento, ou verifique veículos em manutenção/alugados.";
+                "Nenhum veículo disponível no momento para recomendar.";
         }
         else
         {
             var linhas = recomendados.Select((v, i) =>
-                $"{i + 1}. {v.Marca} {v.Modelo} {v.Ano} (placa {v.Placa}, {v.Pontuacao} pontos): " +
-                string.Join("; ", v.Motivos) + ".");
+                $"{i + 1}. {v.Marca} {v.Modelo} {v.Ano} (placa {v.Placa}, {v.Pontuacao}/100 pontos).");
             justificativaDeterministica =
-                "Recomendação calculada a partir dos veículos disponíveis:\n" + string.Join("\n", linhas) +
+                (aproximado
+                    ? "Nenhum veículo disponível atende a todos os critérios; estes são os mais próximos:\n"
+                    : "Recomendação calculada a partir dos veículos disponíveis:\n")
+                + string.Join("\n", linhas) +
                 "\nA locação só é criada após a confirmação do funcionário na tela de locações.";
         }
 
@@ -252,6 +178,7 @@ public class IaService : IIaService
             Justificativa = resultado?.Texto.Replace("**", string.Empty) ?? justificativaDeterministica,
             IaDisponivel = resultado is not null,
             Modelo = _provedor.Modelo,
+            Aproximado = aproximado,
             Veiculos = recomendados
         };
 

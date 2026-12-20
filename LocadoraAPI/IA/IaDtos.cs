@@ -22,15 +22,6 @@ public class ChatIaResponseDto
     public string Modelo { get; set; } = string.Empty;
 }
 
-public class InsightIaDto
-{
-    public string Texto { get; set; } = string.Empty;
-    public bool IaDisponivel { get; set; }
-    public string Modelo { get; set; } = string.Empty;
-    public DateTime GeradoEm { get; set; }
-    public Dictionary<string, decimal> Numeros { get; set; } = new();
-}
-
 public class RecomendacaoIaRequestDto
 {
     public int Lugares { get; set; } = 5;
@@ -59,6 +50,9 @@ public class VeiculoRecomendadoDto
 public class RecomendacaoIaResponseDto
 {
     public string Justificativa { get; set; } = string.Empty;
+    // Verdadeiro quando nenhum disponível atendeu a todos os critérios
+    // e os veículos mostrados são apenas os mais próximos.
+    public bool Aproximado { get; set; }
     public bool IaDisponivel { get; set; }
     public string Modelo { get; set; } = string.Empty;
     public List<VeiculoRecomendadoDto> Veiculos { get; set; } = new();

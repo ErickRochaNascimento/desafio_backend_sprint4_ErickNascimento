@@ -49,9 +49,8 @@ builder.Services.AddScoped<ILocacaoService, LocacaoService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IClienteService, ClienteService>();
 
-// ── 3.1 IA (Sprint 08): assistente, insights e recomendação ────
+// ── 3.1 IA (Sprint 08): assistente e recomendação ─────────────
 // A chave do Google Gemini vem só da variável de ambiente Ia__ApiKey.
-builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<IProvedorIa, GeminiProvedorIa>();
 builder.Services.AddScoped<ContextoSglService>();
 builder.Services.AddScoped<IIaService, IaService>();

@@ -30,12 +30,6 @@ public class IaController : ControllerBase
         return Ok(await _iaService.ChatAsync(dto.Pergunta, dto.Historico, UsuarioId));
     }
 
-    [HttpGet("insights")]
-    public async Task<IActionResult> Insights([FromQuery] bool atualizar = false)
-    {
-        return Ok(await _iaService.InsightsAsync(UsuarioId, atualizar));
-    }
-
     [HttpPost("recomendar")]
     public async Task<IActionResult> Recomendar([FromBody] RecomendacaoIaRequestDto dto)
     {

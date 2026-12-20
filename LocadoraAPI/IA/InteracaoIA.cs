@@ -9,7 +9,7 @@ public class InteracaoIA
 {
     public int Id { get; set; }
     public int UsuarioId { get; set; }
-    public string Tipo { get; set; } = string.Empty; // chat | insights | recomendacao
+    public string Tipo { get; set; } = string.Empty; // chat | recomendacao
     public string Pergunta { get; set; } = string.Empty;
     public string Resposta { get; set; } = string.Empty;
     public string Fontes { get; set; } = string.Empty;

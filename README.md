@@ -16,7 +16,6 @@ O SGL (Sistema de Gestão de Locação) permite o controle de veículos (frota),
 - Gerenciamento de usuários e funcionários, restrito ao administrador
 - Dashboard com totais da frota e atividades do dia (locações, devoluções e cancelamentos)
 - Assistente interno com IA (RAG sobre os dados reais da frota e das locações, com fontes)
-- Insights gerenciais em linguagem natural no dashboard
 - Recomendação de veículo por lugares, câmbio, categoria, uso e orçamento da diária
 - Registro de auditoria das interações de IA na tabela `InteracoesIA`
 - Autenticação JWT com hash seguro de senhas (BCrypt)
@@ -98,16 +97,20 @@ da recomendação, DTOs e o modelo de log `InteracaoIA`.
 
 Recursos:
 
-1. **Assistente interno com RAG** — chat no dashboard que responde em
-   linguagem natural a partir dos dados reais (veículos disponíveis,
-   devoluções de hoje, locações vencidas, última locação de um cliente),
-   citando as fontes. Quem busca o fato é o código; o modelo apenas redige.
-2. **Insights gerenciais** — resumo em linguagem natural dos números do
-   dashboard, com devoluções de hoje, locações vencidas e ocupação da frota.
-3. **Recomendação de veículo** — filtro e pontuação determinísticos em
-   código (lugares, câmbio, categoria, uso, diária e consumo); o modelo
-   apenas justifica o top 3. O botão "Usar este veículo" abre a nova
-   locação com o veículo pré-selecionado.
+1. **Assistente interno com RAG** — chat em popup na lateral direita
+   (ícone no canto inferior direito, em todas as telas) que responde em
+   linguagem natural a partir dos dados reais (clientes, veículos,
+   locações, devoluções de hoje, vencidas), citando as fontes, com
+   contexto das últimas 10 perguntas guardado na sessão. Quem busca o
+   fato é o código; o modelo apenas redige. Pelo chat também dá para
+   cadastrar um veículo: coleta guiada, resumo e confirmação na tela
+   antes de gravar.
+2. **Recomendação de veículo** — filtro e pontuação determinísticos em
+   código (nota de 0 a 100; lugares, câmbio, categoria, uso, diária e
+   consumo), só com veículos disponíveis; se nenhum atender a todos os
+   critérios, mostra os mais próximos. O modelo apenas justifica o
+   top 3. O botão "Usar este veículo" abre a nova locação com o
+   veículo pré-selecionado.
 
 Governança: a IA nunca cria, conclui ou cancela locação sozinha; CPF,
 e-mail e endereço nunca são enviados ao modelo; toda interação fica
@@ -219,7 +222,6 @@ Todas as rotas (exceto `/auth/login`) exigem o token JWT no cabeçalho:
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
 | POST | `/ia/chat` | Assistente interno com RAG sobre os dados reais | Autenticado |
-| GET | `/ia/insights` | Insights gerenciais em linguagem natural (`?atualizar=true` força) | Autenticado |
 | POST | `/ia/recomendar` | Recomendação de veículo (top 3 pontuado + justificativa) | Autenticado |
 
 ## Estrutura
@@ -235,7 +237,7 @@ desafio_backend_sprint4_ErickNascimento/
 
 ## Aprendizados / Contexto acadêmico
 
-Projeto desenvolvido no programa Ford Enter, na Sprint 4 de Backend (Implantação e Documentação de Sistemas), e evoluído no Desafio Sprint 08 do curso de IA com assistente, insights e recomendação usando as ferramentas do Google (Gemini). Foram praticados: construção de API REST com ASP.NET Core, Entity Framework Core com Migrations, autenticação JWT com níveis de acesso, hash de senhas com BCrypt, documentação de API com Swagger, integração com modelo de linguagem, RAG sobre dados estruturados, fallback determinístico e governança/LGPD no uso de IA.
+Projeto desenvolvido no programa Ford Enter, na Sprint 4 de Backend (Implantação e Documentação de Sistemas), e evoluído no Desafio Sprint 08 do curso de IA com assistente e recomendação usando as ferramentas do Google (Gemini). Foram praticados: construção de API REST com ASP.NET Core, Entity Framework Core com Migrations, autenticação JWT com níveis de acesso, hash de senhas com BCrypt, documentação de API com Swagger, integração com modelo de linguagem, RAG sobre dados estruturados, fallback determinístico e governança/LGPD no uso de IA.
 
 ## Autor
 

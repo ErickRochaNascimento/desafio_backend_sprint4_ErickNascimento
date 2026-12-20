@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Dashboard - SGL</title>
-    <link rel="icon" type="image/x-icon" href="/img/favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body {
@@ -84,40 +84,15 @@
             </div>
         </div>
 
-        <!-- Insights de IA -->
-        <div class="card card-stat p-3 mt-5">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h5 class="fw-bold mb-0">Insights da operação (IA)</h5>
-                <button class="btn btn-sm btn-outline-dark" onclick="carregarInsights(true)">Atualizar</button>
-            </div>
-            <p id="insightTexto" class="mb-1 text-muted">Carregando insight...</p>
-            <small id="insightMeta" class="text-muted"></small>
-        </div>
-
         <div class="row g-3 mt-2">
-            <!-- Assistente interno -->
-            <div class="col-md-6">
-                <div class="card card-stat p-3 h-100">
-                    <h5 class="fw-bold">Assistente interno (IA)</h5>
-                    <p class="text-muted small">Pergunte sobre veículos disponíveis, devoluções de hoje, locações vencidas ou o último veículo de um cliente. A IA apenas informa; quem cria a locação é você.</p>
-                    <div id="chatRespostas" class="mb-2" style="max-height:260px;overflow-y:auto"></div>
-                    <div class="input-group">
-                        <input type="text" id="chatPergunta" class="form-control" maxlength="500"
-                               placeholder="Ex.: quais devoluções vencem hoje?"
-                               onkeydown="if(event.key==='Enter') perguntarIa()">
-                        <button class="btn btn-dark" onclick="perguntarIa()">Perguntar</button>
-                    </div>
-                </div>
-            </div>
-
             <!-- Recomendação de veículo -->
-            <div class="col-md-6">
+            <div class="col-12">
                 <div class="card card-stat p-3 h-100">
                     <h5 class="fw-bold">Recomendação de veículo (IA)</h5>
                     <div class="row g-2">
                         <div class="col-4">
                             <label class="form-label small">Lugares</label>
-                            <input type="number" id="recLugares" class="form-control" value="5" min="1" max="20">
+                            <select id="recLugares" class="form-select"><option value="5">5 lugares</option></select>
                         </div>
                         <div class="col-4">
                             <label class="form-label small">Câmbio</label>
@@ -196,77 +171,26 @@
         }
 
         carregarDashboard();
+
+        // Lugares da recomendação: só valores que existem no banco.
+        async function carregarLugares() {
+            try {
+                const res = await fetchWithAuth(`${API}/veiculos`);
+                if (!res || !res.ok) return;
+                const veiculos = await res.json();
+                const valores = [...new Set(veiculos.map(v => v.lugares).filter(n => n > 0))]
+                    .sort((a, b) => a - b);
+                if (valores.length === 0) return;
+                const select = document.getElementById('recLugares');
+                select.innerHTML = valores.map(n =>
+                    `<option value="${n}"${n === 5 ? ' selected' : ''}>${n} lugares</option>`).join('');
+            } catch (e) { /* mantém a opção padrão */ }
+        }
+        carregarLugares();
         function escaparHtml(texto) {
             const div = document.createElement('div');
             div.textContent = texto ?? '';
             return div.innerHTML;
-        }
-
-        async function carregarInsights(atualizar = false) {
-            const el = document.getElementById('insightTexto');
-            const meta = document.getElementById('insightMeta');
-            try {
-                const res = await fetchWithAuth(`${API}/ia/insights${atualizar ? '?atualizar=true' : ''}`);
-                if (!res || !res.ok) { el.textContent = 'Insight indisponível no momento.'; return; }
-                const data = await res.json();
-                el.textContent = data.texto;
-                el.classList.remove('text-muted');
-                const n = data.numeros || {};
-                meta.textContent = `Base: ${n.totalVeiculos ?? 0} veículos, ${n.disponiveis ?? 0} disponíveis, ` +
-                    `${n.alugados ?? 0} alugados, ${n.emManutencao ?? 0} em manutenção, ` +
-                    `${n.devolucoesHoje ?? 0} devoluções hoje, ${n.locacoesVencidas ?? 0} vencidas. ` +
-                    (data.iaDisponivel ? `Gerado com IA (${data.modelo}).` : 'Gerado sem IA (fallback determinístico).');
-            } catch (e) {
-                el.textContent = 'Insight indisponível no momento.';
-            }
-        }
-
-        // Historico do assistente em acordeao: maximo 5 perguntas (FIFO,
-        // a sexta apaga a primeira). A nova abre e as anteriores recolhem;
-        // clicar na pergunta alterna a resposta.
-        let chatContador = 0;
-        const chatHistorico = []; // últimas perguntas/respostas, para a nova usar o contexto
-        function alternarChatResposta(id) {
-            const caixa = document.getElementById('chatRespostas');
-            const alvo = document.getElementById(id + 'Resposta');
-            const estavaAberta = alvo && !alvo.classList.contains('d-none');
-            caixa.querySelectorAll('.chat-resposta').forEach(el => el.classList.add('d-none'));
-            if (alvo && !estavaAberta) alvo.classList.remove('d-none');
-        }
-        async function perguntarIa() {
-            const input = document.getElementById('chatPergunta');
-            const pergunta = input.value.trim();
-            if (!pergunta) return;
-            const caixa = document.getElementById('chatRespostas');
-            input.value = '';
-            chatContador++;
-            const id = 'chatItem' + chatContador;
-            caixa.querySelectorAll('.chat-resposta').forEach(el => el.classList.add('d-none'));
-            caixa.insertAdjacentHTML('beforeend',
-                `<div class="border rounded mb-2" id="${id}">` +
-                `<button type="button" class="btn btn-light w-100 text-start py-2 chat-pergunta" ` +
-                `onclick="alternarChatResposta('${id}')">` +
-                `<strong>Você:</strong> ${escaparHtml(pergunta)}</button>` +
-                `<div class="chat-resposta px-3 py-2" id="${id}Resposta" style="white-space:pre-wrap">` +
-                `<span class="text-muted">Consultando...</span></div></div>`);
-            while (caixa.children.length > 5) caixa.removeChild(caixa.firstElementChild);
-            const respostaEl = document.getElementById(id + 'Resposta');
-            try {
-                const res = await fetchWithAuth(`${API}/ia/chat`, {
-                    method: 'POST',
-                    body: JSON.stringify({ pergunta, historico: chatHistorico.slice(-5) })
-                });
-                if (!res || !res.ok) throw new Error('falha');
-                const data = await res.json();
-                const fontes = (data.fontes || []).length
-                    ? `<div class="text-muted mt-1" style="font-size:.72rem">Fontes: ${data.fontes.map(escaparHtml).join(' | ')}</div>` : '';
-                if (respostaEl) respostaEl.innerHTML = escaparHtml(data.resposta) + fontes;
-                chatHistorico.push({ pergunta, resposta: data.resposta });
-                while (chatHistorico.length > 5) chatHistorico.shift();
-            } catch (e) {
-                if (respostaEl) respostaEl.innerHTML = '<span class="text-warning">Assistente indisponível no momento. Tente novamente.</span>';
-            }
-            caixa.scrollTop = caixa.scrollHeight;
         }
 
         async function recomendarIa() {
@@ -289,22 +213,23 @@
                 const cards = (data.veiculos || []).map(v => `
                     <div class="border rounded p-2 mb-2">
                         <strong>${escaparHtml(v.marca)} ${escaparHtml(v.modelo)} ${v.ano}</strong>
-                        <span class="badge bg-dark">${v.pontuacao} pontos</span><br>
+                        <span class="badge bg-dark">${v.pontuacao}/100 pontos</span><br>
                         <small class="text-muted">Placa ${escaparHtml(v.placa)} | ${escaparHtml(v.categoria)} | ${v.lugares} lugares |
                         câmbio ${escaparHtml(v.cambio)} | diária R$ ${Number(v.valorDiaria).toFixed(2)} |
                         consumo ${Number(v.consumoKmLitro).toFixed(1)} km/l</small><br>
-                        <small>${(v.motivos || []).map(escaparHtml).join('; ')}</small><br>
                         <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}">Usar este veículo</a>
                     </div>`).join('');
+                const aviso = data.aproximado
+                    ? '<div class="alert alert-warning py-2">Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos.</div>'
+                    : '';
                 resultado.innerHTML =
-                    `${cards}` +
+                    `${aviso}${cards}` +
                     `<small class="text-muted">${data.iaDisponivel ? 'Justificativa com IA (' + escaparHtml(data.modelo) + ').' : 'Justificativa determinística (IA indisponível).'} A locação só é criada com a sua confirmação.</small>`;
             } catch (e) {
                 resultado.innerHTML = '<span class="text-danger">Recomendação indisponível no momento.</span>';
             }
         }
 
-        carregarInsights();
 
     </script>
 </body>
