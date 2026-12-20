@@ -18,6 +18,9 @@ public class ChatIaResponseDto
 {
     public string Resposta { get; set; } = string.Empty;
     public List<string> Fontes { get; set; } = new();
+    // Botoes de acao exibidos na conversa (ex.: editar a entidade citada).
+    // O chat apenas leva a tela; quem edita e o usuario.
+    public List<AcaoChatDto> Acoes { get; set; } = new();
     public bool IaDisponivel { get; set; }
     public string Modelo { get; set; } = string.Empty;
 }
@@ -29,6 +32,10 @@ public class RecomendacaoIaRequestDto
     public string? Categoria { get; set; }
     public string? Uso { get; set; } // cidade | viagem | carga
     public decimal OrcamentoDiaria { get; set; }
+    // Data de inicio pretendida: a disponibilidade e calculada pelo
+    // periodo (locacoes que terminam antes liberam o veiculo).
+    public DateTime? DataInicio { get; set; }
+    public DateTime? DataDevolucaoPrevista { get; set; }
 }
 
 public class VeiculoRecomendadoDto
@@ -56,4 +63,10 @@ public class RecomendacaoIaResponseDto
     public bool IaDisponivel { get; set; }
     public string Modelo { get; set; } = string.Empty;
     public List<VeiculoRecomendadoDto> Veiculos { get; set; } = new();
+}
+
+public class AcaoChatDto
+{
+    public string Rotulo { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
 }

@@ -123,6 +123,75 @@ function renderNavbar(paginaAtiva) {
             </div>
         </nav>`;
 }
+
+// ── Formatação das tabelas ────────────────────────────────────────
+// Textos sempre com a primeira letra maiúscula, independente de como
+// foram cadastrados; placa toda em maiúsculas.
+function capitalizar(texto) {
+    if (!texto) return '';
+    const t = String(texto).trim().toLowerCase();
+    return t.replace(/(^|\s)(\S)/g, (m, espaco, letra) => espaco + letra.toUpperCase());
+}
+function placaMaiuscula(placa) {
+    return (placa || '').toUpperCase();
+}
+function escaparTexto(texto) {
+    const div = document.createElement('div');
+    div.textContent = texto ?? '';
+    return div.innerHTML;
+}
+
+// ── Paginação das tabelas: 15, 30 ou 50 linhas por página ────────
+// Uso: const pag = criarPaginacao('paginacao', renderizar);
+//      pag.aplicar(lista) devolve a fatia da página atual e desenha
+//      o select de linhas e os botões de página no elemento indicado.
+function criarPaginacao(elementoId, aoMudar) {
+    const estado = { pagina: 1, porPagina: 15, total: 0 };
+    function desenhar() {
+        const el = document.getElementById(elementoId);
+        if (!el) return;
+        const paginas = Math.max(1, Math.ceil(estado.total / estado.porPagina));
+        if (estado.pagina > paginas) estado.pagina = paginas;
+        el.innerHTML = `
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                <label class="small text-muted">Linhas por página</label>
+                <select class="form-select form-select-sm" style="width:auto" data-pag-select>
+                    ${[15, 30, 50].map(n =>
+                        `<option value="${n}"${n === estado.porPagina ? ' selected' : ''}>${n}</option>`).join('')}
+                </select>
+                <span class="small text-muted">${estado.total} registro(s)</span>
+                <div class="ms-auto d-flex align-items-center gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-pag="anterior"
+                        ${estado.pagina <= 1 ? 'disabled' : ''}>Anterior</button>
+                    <span class="small px-1">Página ${estado.pagina} de ${paginas}</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-pag="proxima"
+                        ${estado.pagina >= paginas ? 'disabled' : ''}>Próxima</button>
+                </div>
+            </div>`;
+        el.querySelector('[data-pag-select]').addEventListener('change', e => {
+            estado.porPagina = parseInt(e.target.value) || 15;
+            estado.pagina = 1;
+            aoMudar();
+        });
+        el.querySelectorAll('[data-pag]').forEach(btn =>
+            btn.addEventListener('click', () => {
+                estado.pagina += btn.dataset.pag === 'proxima' ? 1 : -1;
+                aoMudar();
+            }));
+    }
+    return {
+        aplicar(lista) {
+            estado.total = lista.length;
+            const paginas = Math.max(1, Math.ceil(estado.total / estado.porPagina));
+            if (estado.pagina > paginas) estado.pagina = paginas;
+            desenhar();
+            const inicio = (estado.pagina - 1) * estado.porPagina;
+            return lista.slice(inicio, inicio + estado.porPagina);
+        },
+        reiniciar() { estado.pagina = 1; }
+    };
+}
+
 // Modal de confirmação/aviso no visual do site (substitui confirm()/alert() nativos)
 function mostrarModalConfirmacao(mensagem, textoBotao, mostrarCancelar) {
     return new Promise(resolve => {
@@ -210,7 +279,7 @@ function avisoModal(mensagem) {
         <div id="sglChatMensagens"></div>
         <div id="sglChatRodape">
             <input type="text" id="sglChatEntrada" maxlength="500"
-                   placeholder="Pergunte sobre clientes, veículos, locações...">
+                   placeholder="Pergunte ao Assistente">
             <button type="button" class="btn btn-dark rounded-pill" id="sglChatEnviar">Enviar</button>
         </div>`;
     document.body.appendChild(painel);
@@ -223,11 +292,26 @@ function avisoModal(mensagem) {
         div.textContent = texto ?? '';
         return div.innerHTML;
     }
-    function bolha(texto, doUsuario, fontes) {
+    function bolha(texto, doUsuario, fontes, acoes) {
         const el = document.createElement('div');
         el.className = 'sgl-msg ' + (doUsuario ? 'sgl-msg-usuario' : 'sgl-msg-assistente');
         el.innerHTML = escapar(texto) + (fontes && fontes.length
             ? `<div class="sgl-msg-fontes">Fontes: ${fontes.map(escapar).join(' | ')}</div>` : '');
+        // Botões de ação (ex.: editar a entidade citada), no mesmo
+        // estilo do "Usar este veículo" da recomendação. O chat só
+        // leva à tela; quem edita é o usuário.
+        if (acoes && acoes.length) {
+            const botoes = document.createElement('div');
+            botoes.className = 'mt-2 d-flex flex-wrap gap-2';
+            acoes.forEach(a => {
+                const link = document.createElement('a');
+                link.className = 'btn btn-sm btn-outline-dark';
+                link.href = a.url;
+                link.textContent = a.rotulo;
+                botoes.appendChild(link);
+            });
+            el.appendChild(botoes);
+        }
         caixa.appendChild(el);
         caixa.scrollTop = caixa.scrollHeight;
         return el;
@@ -240,7 +324,7 @@ function avisoModal(mensagem) {
               'Para cadastrar um veículo, escreva "cadastrar veículo".', false);
     }
     if (historico.length === 0) boasVindas();
-    historico.forEach(h => { bolha(h.pergunta, true); bolha(h.resposta, false, h.fontes); });
+    historico.forEach(h => { bolha(h.pergunta, true); bolha(h.resposta, false, h.fontes, h.acoes); });
 
     botao.addEventListener('click', () => { painel.classList.add('aberto'); entrada.focus(); });
     painel.querySelector('#sglChatFechar').addEventListener('click', () => painel.classList.remove('aberto'));
@@ -363,8 +447,9 @@ function avisoModal(mensagem) {
             if (!res || !res.ok) throw new Error('falha');
             const data = await res.json();
             aguardando.remove();
-            bolha(data.resposta, false, data.fontes);
-            historico.push({ pergunta: texto, resposta: data.resposta, fontes: data.fontes || [] });
+            bolha(data.resposta, false, data.fontes, data.acoes);
+            historico.push({ pergunta: texto, resposta: data.resposta,
+                             fontes: data.fontes || [], acoes: data.acoes || [] });
             salvarSessao();
         } catch (e) {
             aguardando.remove();

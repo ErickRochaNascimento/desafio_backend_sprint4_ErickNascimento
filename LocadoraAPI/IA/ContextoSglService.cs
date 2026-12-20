@@ -7,7 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LocadoraAPI.IA;
 
-public record ContextoRecuperado(string Texto, List<string> Fontes);
+public record AcaoChat(string Rotulo, string Url);
+
+public record ContextoRecuperado(string Texto, List<string> Fontes, List<AcaoChat> Acoes);
 
 /// <summary>
 /// Recuperação de contexto do assistente (RAG sobre dados estruturados):
@@ -26,6 +28,7 @@ public class ContextoSglService
     public async Task<ContextoRecuperado> MontarAsync(string pergunta)
     {
         var fontes = new List<string>();
+        var acoes = new List<AcaoChat>();
         var sb = new StringBuilder();
         var q = Normalizar(pergunta);
         var hoje = DateTime.UtcNow.Date;
@@ -45,10 +48,16 @@ public class ContextoSglService
         var querClientes = Contem(q, "cliente", "clientes");
         var querFuncionarios = Contem(q, "funcionario", "usuario", "equipe");
         var querResumo = Contem(q, "quantos", "quantidade", "total", "ocupacao", "resumo");
+        var querQuem = Contem(q, "quem e", "quem eh") || q.TrimStart().StartsWith("quem");
+        var querMaisBarato = Contem(q, "mais barato", "menor diaria", "menor preco", "mais em conta");
+        var querMaisCaro = Contem(q, "mais caro", "maior diaria", "maior preco");
+        var querLocacoesDoFuncionario = Contem(q, "feita", "feitas", "cadastrou", "registrou",
+            "cadastradas", "registradas", "fez");
         var querFrotaCompleta = Contem(q, "todos os veiculos", "toda a frota", "lista de veiculos",
                 "listar veiculos", "quais veiculos", "frota completa")
             || (Contem(q, "frota") && !Contem(q, "disponiv"));
-        var querDisponiveis = !querFrotaCompleta && (Contem(q, "disponiv", "livre", "suv", "automatico", "manual",
+        var querDisponiveis = !querFrotaCompleta && !querMaisBarato && !querMaisCaro
+            && (Contem(q, "disponiv", "livre", "suv", "automatico", "manual",
                 "economico", "hatch", "seda", "picape", "minivan")
             || (Contem(q, "carro", "veiculo")
                 && !querManutencao && !querDevolucoes && !querLocacoes && !querResumo && !querClientes));
@@ -60,6 +69,7 @@ public class ContextoSglService
 
         var todasLocacoes = await _context.Locacoes.AsNoTracking()
             .Include(l => l.Veiculo)
+            .Include(l => l.Usuario)
             .OrderByDescending(l => l.CriadoEm)
             .Take(200)
             .ToListAsync();
@@ -73,6 +83,19 @@ public class ContextoSglService
         var veiculosCitados = veiculos.Where(v =>
             qSemEspaco.Contains(Normalizar(v.Placa).Replace("-", string.Empty))
             || (v.Modelo.Length > 3 && q.Contains(Normalizar(v.Modelo)))).ToList();
+
+        // Cor ou marca citada (ex.: "quais veiculos brancos tenho?",
+        // "quais tenho da chevrolet?"): lista so os que combinam.
+        var coresCitadas = veiculos.Select(v => v.Cor).Distinct()
+            .Where(cor => Tokenizar(q).Any(t => t.Length >= 4 &&
+                (Normalizar(cor).StartsWith(t[..Math.Min(5, t.Length)])
+                 || t.StartsWith(Normalizar(cor)[..Math.Min(5, Normalizar(cor).Length)]))))
+            .ToList();
+        var marcasCitadas = veiculos.Select(v => v.Marca).Distinct()
+            .Where(marca => q.Contains(Normalizar(marca)))
+            .ToList();
+        var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0)
+            && Contem(q, "veiculo", "carro", "frota", "tenho", "quais");
 
         // Pessoa citada na pergunta: aceita só o primeiro nome ou um trecho
         // do nome (ex.: "Quem é beatriz?" encontra Beatriz Santos Lima).
@@ -107,10 +130,10 @@ public class ContextoSglService
         // Funcionários que combinam com o nome citado (sem CPF/e-mail).
         var todosUsuarios = await _context.Usuarios.AsNoTracking()
             .OrderBy(u => u.Nome)
-            .Select(u => new { u.Nome, u.Perfil })
+            .Select(u => new { u.Id, u.Nome, u.Perfil })
             .ToListAsync();
         var usuariosCitados = todosUsuarios
-            .Select(u => new { u.Nome, u.Perfil, Pontos = PontosNome(u.Nome, palavras) })
+            .Select(u => new { u.Id, u.Nome, u.Perfil, Pontos = PontosNome(u.Nome, palavras) })
             .Where(u => u.Pontos > 0)
             .ToList();
         if (usuariosCitados.Count > 0)
@@ -139,9 +162,67 @@ public class ContextoSglService
             fontes.Add(veiculosCitados.Count == 1
                 ? $"Veículo {veiculosCitados[0].Placa}"
                 : $"Veículos citados ({veiculosCitados.Count})");
+            if (veiculosCitados.Count == 1)
+            {
+                var v = veiculosCitados[0];
+                var ultima = todasLocacoes.FirstOrDefault(l => l.VeiculoId == v.Id);
+                sb.AppendLine(ultima != null
+                    ? "Ultima locacao deste veiculo:"
+                    : "Este veiculo ainda nao tem locacoes registradas.");
+                if (ultima != null) sb.AppendLine(LinhaLocacao(ultima));
+                sb.AppendLine("Apresente as principais informacoes do veiculo e a ultima " +
+                              "locacao, e pergunte se o usuario quer mudar algo no cadastro.");
+                acoes.Add(new AcaoChat("Editar veículo", $"/veiculos.html?editarId={v.Id}"));
+            }
         }
 
-        if (querFrotaCompleta)
+        if (querMaisBarato || querMaisCaro)
+        {
+            // Pergunta direta, resposta direta: so o veiculo que responde.
+            // "para amanha" considera quem estara livre amanha (locacao
+            // atual terminando antes), nao so o status de agora.
+            var inicio = Contem(q, "amanha") ? amanha : hoje;
+            var livres = veiculos
+                .Where(v => v.Status != StatusVeiculo.Manutencao)
+                .Where(v => !todasLocacoes.Any(l => l.VeiculoId == v.Id
+                    && (l.Status == StatusLocacao.EmAndamento || l.Status == StatusLocacao.Pendente)
+                    && l.DataInicio < inicio.AddDays(1)
+                    && l.DataDevolucaoPrevista > inicio))
+                .Where(v => v.ValorDiaria > 0)
+                .ToList();
+            var escolhido = querMaisBarato
+                ? livres.OrderBy(v => v.ValorDiaria).FirstOrDefault()
+                : livres.OrderByDescending(v => v.ValorDiaria).FirstOrDefault();
+            if (escolhido != null)
+            {
+                sb.AppendLine($"Veiculo {(querMaisBarato ? "mais barato" : "mais caro")} " +
+                              $"disponivel{(Contem(q, "amanha") ? " para amanha" : "")}:");
+                sb.AppendLine(LinhaVeiculo(escolhido));
+                sb.AppendLine("Responda de forma direta, trazendo apenas este veiculo, " +
+                              "sem listar os demais disponiveis.");
+                fontes.Add($"Veículo {escolhido.Placa}");
+                acoes.Add(new AcaoChat("Usar este veículo",
+                    $"/locacoes.html?veiculoId={escolhido.Id}"));
+            }
+            else
+            {
+                sb.AppendLine("Nenhum veiculo livre no periodo pedido.");
+                fontes.Add("Resumo da frota");
+            }
+        }
+        else if (querCorOuMarca)
+        {
+            var filtrados = veiculos
+                .Where(v => coresCitadas.Count == 0 || coresCitadas.Contains(v.Cor))
+                .Where(v => marcasCitadas.Count == 0 || marcasCitadas.Contains(v.Marca))
+                .ToList();
+            var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas));
+            sb.AppendLine($"Veiculos {rotulo} ({filtrados.Count}):");
+            foreach (var v in filtrados.Take(30))
+                sb.AppendLine(LinhaVeiculo(v));
+            fontes.Add($"Veículos {rotulo} ({filtrados.Count})");
+        }
+        else if (querFrotaCompleta)
         {
             sb.AppendLine($"Frota completa ({veiculos.Count} veículos):");
             foreach (var v in veiculos.Take(30))
@@ -209,9 +290,29 @@ public class ContextoSglService
         }
         else if (usuariosCitados.Count == 1)
         {
-            sb.AppendLine($"Funcionário citado na pergunta: {usuariosCitados[0].Nome} " +
-                          $"({usuariosCitados[0].Perfil}).");
-            fontes.Add($"Funcionário {usuariosCitados[0].Nome}");
+            var u = usuariosCitados[0];
+            var registradas = todasLocacoes.Where(l => l.UsuarioId == u.Id).ToList();
+            sb.AppendLine($"Funcionario encontrado: {u.Nome} ({u.Perfil}). " +
+                          $"Locacoes registradas por ele: {registradas.Count}.");
+            if (registradas.Count > 0)
+            {
+                sb.AppendLine("Ultima locacao registrada por ele:");
+                sb.AppendLine(LinhaLocacao(registradas[0]));
+            }
+            if (querLocacoesDoFuncionario || Contem(q, "locacao", "locacoes"))
+            {
+                sb.AppendLine($"Locacoes feitas pelo funcionario {u.Nome} ({registradas.Count}):");
+                foreach (var l in registradas.Take(20))
+                    sb.AppendLine(LinhaLocacao(l));
+                if (registradas.Count == 0)
+                    sb.AppendLine("- nenhuma locacao registrada por este funcionario.");
+            }
+            sb.AppendLine("A pessoa foi encontrada nos dados: responda com as informacoes " +
+                          "acima, sem dizer que nao encontrou. Apresente as principais " +
+                          "informacoes e pergunte se o usuario quer mudar algo no cadastro.");
+            fontes.Add($"Funcionário {u.Nome}");
+            acoes.Add(new AcaoChat("Editar funcionário",
+                $"/funcionarios.html?editarId={u.Id}"));
         }
         else if (usuariosCitados.Count > 1)
         {
@@ -299,11 +400,37 @@ public class ContextoSglService
         }
         else if (clienteCitado)
         {
-            sb.AppendLine("Locações recentes do cliente citado:");
-            foreach (var l in doCliente)
-                sb.AppendLine(LinhaLocacao(l));
+            var nomeCliente = clientesCitados[0].Nome;
+            var todasDoCliente = todasLocacoes.Where(l => l.NomeCliente == nomeCliente).ToList();
+            var ativasCliente = todasDoCliente.Count(l => l.Status == StatusLocacao.EmAndamento);
+            sb.AppendLine($"Cliente encontrado: {nomeCliente}. " +
+                          $"Total de locacoes: {todasDoCliente.Count}, " +
+                          $"em andamento: {ativasCliente}, " +
+                          $"ultima locacao em {todasDoCliente.Max(l => l.CriadoEm):dd/MM/yyyy}.");
+            sb.AppendLine("Ultima locacao do cliente:");
+            sb.AppendLine(LinhaLocacao(doCliente[0]));
+            if (doCliente.Count > 1)
+            {
+                sb.AppendLine("Locacoes recentes do cliente citado:");
+                foreach (var l in doCliente.Skip(1))
+                    sb.AppendLine(LinhaLocacao(l));
+            }
+            sb.AppendLine("A pessoa foi encontrada nos dados: responda com as informacoes " +
+                          "acima, sem dizer que nao encontrou. Apresente as principais " +
+                          "informacoes e a ultima locacao, e pergunte se o usuario quer " +
+                          "mudar algo no cadastro.");
             // Fonte curta: só a locação mais recente do cliente citado.
             fontes.Add($"Locação #{doCliente[0].Id}");
+            var cpfCliente = doCliente[0].CpfCliente;
+            acoes.Add(new AcaoChat("Editar cliente",
+                $"/clientes.html?editarCpf={cpfCliente}"));
+        }
+
+        if (clienteCitado && !clienteAmbiguo && usuariosCitados.Count == 1)
+        {
+            sb.AppendLine("Atencao: o nome citado combina com um cliente E com um " +
+                          "funcionario. Apresente os dois, deixando claro quem e o " +
+                          "cliente e quem e o funcionario, sem dizer que nao encontrou.");
         }
 
         // "Quem é <nome>?" sem nenhuma pessoa encontrada: dizer isso no
@@ -324,20 +451,21 @@ public class ContextoSglService
             fontes.Add("Resumo da frota");
         }
 
-        return new ContextoRecuperado(sb.ToString().Trim(), fontes.Distinct().ToList());
+        return new ContextoRecuperado(sb.ToString().Trim(), fontes.Distinct().ToList(), acoes);
     }
 
     private static string LinhaVeiculo(Veiculo v)
-        => $"- Veículo #{v.Id}: {v.Marca} {v.Modelo} {v.Ano}, placa {v.Placa}, cor {v.Cor}, " +
-           $"categoria {v.Categoria}, {v.Lugares} lugares, câmbio {v.Cambio}, " +
-           $"diária R$ {v.ValorDiaria:0.00}, consumo {v.ConsumoKmLitro:0.0} km/l, status {v.Status}.";
+        => $"- {v.Marca} {v.Modelo} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {v.Cor} | " +
+           $"{v.Categoria} | {v.Lugares} lugares | {v.Cambio} | " +
+           $"R$ {v.ValorDiaria:0.00}/dia | {v.ConsumoKmLitro:0.0} km/l | {v.Status}";
 
     private static string LinhaLocacao(Locacao l, bool comHora = false)
     {
         var devolucao = l.DataDevolucaoPrevista.ToString(comHora ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
         return $"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
-               $"devolução prevista {devolucao}, status {l.Status}.";
+               $"devolução prevista {devolucao}, status {l.Status}, " +
+               $"registrada por {l.Usuario?.Nome ?? "funcionario nao informado"}.";
     }
 
     // Palavras da pergunta que nunca são nome de pessoa; ficam fora da
@@ -355,7 +483,11 @@ public class ContextoSglService
         "andamento", "ativa", "ativas", "devolucao", "devolucoes",
         "vence", "vencida", "vencidas", "atrasada", "atrasadas",
         "entrega", "concluida", "concluidas", "cancelada", "canceladas",
-        "oficina", "quebrado", "livre", "livres", "ocupacao", "quantidade"
+        "oficina", "quebrado", "livre", "livres", "ocupacao", "quantidade",
+        "barato", "barata", "caro", "cara", "mais", "menos", "feita",
+        "feitas", "cadastrou", "registrou", "cadastradas", "registradas",
+        "pelo", "pela", "alguma", "algum", "quero", "preciso", "mostra",
+        "mostre", "diz", "fala", "tenho", "preco", "diaria", "conta"
     };
 
     // Quebra o texto em palavras sem pontuação: "beatriz?" vira "beatriz".

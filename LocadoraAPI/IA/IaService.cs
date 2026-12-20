@@ -65,7 +65,11 @@ public class IaService : IIaService
             "Responda em português brasileiro, de forma curta e direta, SOMENTE com base no contexto abaixo. " +
             "Não invente veículos, clientes, datas ou números. Se o contexto não tiver a resposta, diga que " +
             "não encontrou essa informação nos dados. Quando o contexto trouxer uma lista (clientes, veículos, " +
-            "locações), liste os itens pedidos em vez de resumir demais. Cite as fontes entre colchetes quando usar um registro. " +
+            "locações), liste os itens pedidos em vez de resumir demais, um item por linha, no formato curto do contexto. " +
+            "Pergunta direta pede resposta direta: se o contexto trouxer um unico veiculo ou registro que responde a " +
+            "pergunta, traga so ele, sem listar os demais. Se o contexto disser que uma pessoa foi encontrada, " +
+            "apresente as principais informacoes e a ultima locacao e termine perguntando se o usuario quer mudar " +
+            "algo no cadastro. Cite as fontes entre colchetes quando usar um registro. " +
             "Você apenas informa e sugere: nunca crie, conclua ou cancele locações.\n\n" +
             conversaAnterior +
             $"Contexto recuperado do sistema:\n{contexto.Texto}\n\nPergunta do funcionário: {pergunta}";
@@ -85,6 +89,9 @@ public class IaService : IIaService
         {
             Resposta = resposta,
             Fontes = contexto.Fontes,
+            Acoes = contexto.Acoes
+                .Select(a => new AcaoChatDto { Rotulo = a.Rotulo, Url = a.Url })
+                .ToList(),
             IaDisponivel = disponivel,
             Modelo = _provedor.Modelo
         };
@@ -97,9 +104,23 @@ public class IaService : IIaService
         var criterios = new CriteriosRecomendacao(
             Math.Clamp(dto.Lugares, 1, 20), dto.Cambio, dto.Categoria, dto.Uso, dto.OrcamentoDiaria);
 
-        var disponiveis = await _context.Veiculos.AsNoTracking()
-            .Where(v => v.Status == StatusVeiculo.Disponivel)
+        // Disponibilidade pelo periodo: com data de inicio, veiculo cuja
+        // locacao atual termina antes fica livre; manutencao continua fora.
+        var inicioPeriodo = (dto.DataInicio ?? DateTime.UtcNow).Date;
+        var fimPeriodo = (dto.DataDevolucaoPrevista ?? inicioPeriodo.AddDays(1)).Date;
+        if (fimPeriodo <= inicioPeriodo) fimPeriodo = inicioPeriodo.AddDays(1);
+        var locacoesPeriodo = await _context.Locacoes.AsNoTracking()
+            .Where(l => l.Status == StatusLocacao.EmAndamento
+                     || l.Status == StatusLocacao.Pendente)
+            .Select(l => new { l.VeiculoId, l.DataInicio, l.DataDevolucaoPrevista })
             .ToListAsync();
+        var disponiveis = (await _context.Veiculos.AsNoTracking()
+            .Where(v => v.Status != StatusVeiculo.Manutencao)
+            .ToListAsync())
+            .Where(v => !locacoesPeriodo.Any(l => l.VeiculoId == v.Id
+                && l.DataInicio < fimPeriodo
+                && l.DataDevolucaoPrevista > inicioPeriodo))
+            .ToList();
 
         var pontuados = disponiveis
             .Select(v => new
