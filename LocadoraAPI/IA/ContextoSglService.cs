@@ -74,25 +74,51 @@ public class ContextoSglService
             qSemEspaco.Contains(Normalizar(v.Placa).Replace("-", string.Empty))
             || (v.Modelo.Length > 3 && q.Contains(Normalizar(v.Modelo)))).ToList();
 
-        // Última locação de um cliente citado na pergunta (busca por palavra do nome).
-        var palavras = q.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(p => p.Length > 3).Distinct().ToList();
-        var doCliente = new List<Locacao>();
-        if (palavras.Count > 0)
+        // Pessoa citada na pergunta: aceita só o primeiro nome ou um trecho
+        // do nome (ex.: "Quem é beatriz?" encontra Beatriz Santos Lima).
+        // A tokenização ignora pontuação, para "beatriz?" casar com
+        // "beatriz". Se o trecho combinar com mais de uma pessoa, o
+        // contexto lista as opções e pede para perguntar qual delas.
+        var palavras = Tokenizar(q)
+            .Where(p => p.Length >= 3 && !PalavrasGenericas.Contains(p))
+            .Distinct().ToList();
+
+        // Clientes (derivados das locações) que combinam com o nome citado.
+        // Vale a maior pontuação: quem casa nome + sobrenome vence quem
+        // casa só o primeiro nome.
+        var clientesCitados = todasLocacoes
+            .Select(l => l.NomeCliente)
+            .Distinct()
+            .Select(nome => new { Nome = nome, Pontos = PontosNome(nome, palavras) })
+            .Where(c => c.Pontos > 0)
+            .ToList();
+        if (clientesCitados.Count > 0)
         {
-            doCliente = todasLocacoes
-                .Where(l =>
-                {
-                    var nome = Normalizar(l.NomeCliente);
-                    var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    return partes.Count(parte => parte.Length > 3 && palavras.Contains(parte)) >= 2
-                           || (partes.Length > 0 && palavras.Contains(partes[0]))
-                           || q.Contains(nome);
-                })
-                .Take(5)
-                .ToList();
+            var maior = clientesCitados.Max(c => c.Pontos);
+            clientesCitados = clientesCitados.Where(c => c.Pontos == maior)
+                .OrderBy(c => c.Nome).ToList();
         }
-        var clienteCitado = doCliente.Count > 0;
+        var doCliente = clientesCitados.Count == 1
+            ? todasLocacoes.Where(l => l.NomeCliente == clientesCitados[0].Nome).Take(5).ToList()
+            : new List<Locacao>();
+        var clienteCitado = clientesCitados.Count > 0;
+        var clienteAmbiguo = clientesCitados.Count > 1;
+
+        // Funcionários que combinam com o nome citado (sem CPF/e-mail).
+        var todosUsuarios = await _context.Usuarios.AsNoTracking()
+            .OrderBy(u => u.Nome)
+            .Select(u => new { u.Nome, u.Perfil })
+            .ToListAsync();
+        var usuariosCitados = todosUsuarios
+            .Select(u => new { u.Nome, u.Perfil, Pontos = PontosNome(u.Nome, palavras) })
+            .Where(u => u.Pontos > 0)
+            .ToList();
+        if (usuariosCitados.Count > 0)
+        {
+            var maior = usuariosCitados.Max(u => u.Pontos);
+            usuariosCitados = usuariosCitados.Where(u => u.Pontos == maior)
+                .OrderBy(u => u.Nome).ToList();
+        }
 
         if (querResumo)
         {
@@ -176,14 +202,25 @@ public class ContextoSglService
 
         if (querFuncionarios)
         {
-            var usuarios = await _context.Usuarios.AsNoTracking()
-                .OrderBy(u => u.Nome)
-                .Select(u => new { u.Nome, u.Perfil })
-                .ToListAsync();
-            sb.AppendLine($"Usuários do sistema: {usuarios.Count}.");
-            foreach (var u in usuarios.Take(30))
+            sb.AppendLine($"Usuários do sistema: {todosUsuarios.Count}.");
+            foreach (var u in todosUsuarios.Take(30))
                 sb.AppendLine($"- {u.Nome} ({u.Perfil}).");
-            fontes.Add($"Usuários ({usuarios.Count})");
+            fontes.Add($"Usuários ({todosUsuarios.Count})");
+        }
+        else if (usuariosCitados.Count == 1)
+        {
+            sb.AppendLine($"Funcionário citado na pergunta: {usuariosCitados[0].Nome} " +
+                          $"({usuariosCitados[0].Perfil}).");
+            fontes.Add($"Funcionário {usuariosCitados[0].Nome}");
+        }
+        else if (usuariosCitados.Count > 1)
+        {
+            sb.AppendLine($"Mais de um funcionário combina com o nome citado ({usuariosCitados.Count}):");
+            foreach (var u in usuariosCitados.Take(10))
+                sb.AppendLine($"- {u.Nome} ({u.Perfil}).");
+            sb.AppendLine("Pergunte ao usuário qual dessas pessoas ele quer, " +
+                          "listando os nomes acima, sem inventar dados de nenhuma delas.");
+            fontes.Add($"Funcionários encontrados ({usuariosCitados.Count})");
         }
 
         if (querDevolucoes)
@@ -242,13 +279,40 @@ public class ContextoSglService
                 fontes.Add($"Locações em andamento ({locacoesAtivas.Count})");
         }
 
-        if (clienteCitado)
+        if (clienteAmbiguo)
+        {
+            sb.AppendLine($"Mais de um cliente combina com o nome citado ({clientesCitados.Count}):");
+            foreach (var c in clientesCitados.Take(10))
+            {
+                var locacoes = todasLocacoes.Where(l => l.NomeCliente == c.Nome).ToList();
+                var ativa = locacoes.FirstOrDefault(l => l.Status == StatusLocacao.EmAndamento);
+                var detalhe = ativa != null
+                    ? $"locação em andamento #{ativa.Id}, veículo {ativa.Veiculo.Marca} " +
+                      $"{ativa.Veiculo.Modelo} (placa {ativa.Veiculo.Placa})"
+                    : $"sem locação em andamento, última locação em " +
+                      $"{locacoes.Max(l => l.CriadoEm):dd/MM/yyyy}";
+                sb.AppendLine($"- Cliente {c.Nome}: {detalhe}.");
+            }
+            sb.AppendLine("Pergunte ao usuário qual dessas pessoas ele quer, " +
+                          "listando os nomes acima, sem inventar dados de nenhuma delas.");
+            fontes.Add($"Clientes encontrados ({clientesCitados.Count})");
+        }
+        else if (clienteCitado)
         {
             sb.AppendLine("Locações recentes do cliente citado:");
             foreach (var l in doCliente)
                 sb.AppendLine(LinhaLocacao(l));
             // Fonte curta: só a locação mais recente do cliente citado.
             fontes.Add($"Locação #{doCliente[0].Id}");
+        }
+
+        // "Quem é <nome>?" sem nenhuma pessoa encontrada: dizer isso no
+        // contexto, em vez de cair no resumo da frota.
+        if (!clienteCitado && usuariosCitados.Count == 0 && palavras.Count > 0 && Contem(q, "quem"))
+        {
+            sb.AppendLine("Nenhuma pessoa com esse nome foi encontrada entre os clientes " +
+                          "com locações registradas e os funcionários do sistema.");
+            fontes.Add("Clientes e funcionários");
         }
 
         if (fontes.Count == 0)
@@ -274,6 +338,44 @@ public class ContextoSglService
         return $"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
                $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
                $"devolução prevista {devolucao}, status {l.Status}.";
+    }
+
+    // Palavras da pergunta que nunca são nome de pessoa; ficam fora da
+    // busca por nome para não casar com partes como "dos" e "das".
+    private static readonly HashSet<string> PalavrasGenericas = new()
+    {
+        "quem", "qual", "quais", "sobre", "cliente", "clientes",
+        "funcionario", "funcionarios", "usuario", "usuarios", "equipe",
+        "locacao", "locacoes", "veiculo", "veiculos", "carro", "carros",
+        "frota", "tem", "esta", "esse", "essa", "dele", "dela", "para",
+        "com", "dos", "das", "uma", "uns", "umas", "que", "foi", "sao",
+        "hoje", "amanha", "disponivel", "disponiveis", "alugado",
+        "alugados", "pendente", "pendentes", "manutencao", "resumo",
+        "quantos", "total", "lista", "listar", "todos", "todas",
+        "andamento", "ativa", "ativas", "devolucao", "devolucoes",
+        "vence", "vencida", "vencidas", "atrasada", "atrasadas",
+        "entrega", "concluida", "concluidas", "cancelada", "canceladas",
+        "oficina", "quebrado", "livre", "livres", "ocupacao", "quantidade"
+    };
+
+    // Quebra o texto em palavras sem pontuação: "beatriz?" vira "beatriz".
+    private static List<string> Tokenizar(string texto)
+        => texto.Split(texto.Where(c => !char.IsLetterOrDigit(c)).Distinct().ToArray(),
+                StringSplitOptions.RemoveEmptyEntries)
+            .ToList();
+
+    // Quantas partes do nome combinam com as palavras da pergunta.
+    // Uma parte combina se for igual à palavra ou se uma for o começo
+    // da outra (trecho do nome, mínimo de 3 letras).
+    private static int PontosNome(string nome, List<string> palavras)
+    {
+        if (palavras.Count == 0) return 0;
+        return Tokenizar(Normalizar(nome))
+            .Where(parte => parte.Length >= 3 && !PalavrasGenericas.Contains(parte))
+            .Count(parte => palavras.Any(p =>
+                parte == p
+                || (p.Length >= 3 && parte.StartsWith(p))
+                || (parte.Length >= 3 && p.StartsWith(parte))));
     }
 
     private static bool Contem(string texto, params string[] termos)
