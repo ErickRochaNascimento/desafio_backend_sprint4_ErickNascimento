@@ -9,7 +9,8 @@ namespace LocadoraAPI.IA;
 
 public record AcaoChat(string Rotulo, string Url);
 
-public record ContextoRecuperado(string Texto, List<string> Fontes, List<AcaoChat> Acoes);
+public record ContextoRecuperado(string Texto, List<string> Fontes, List<AcaoChat> Acoes,
+    bool ForaDoEscopo = false);
 
 /// <summary>
 /// Recuperação de contexto do assistente (RAG sobre dados estruturados):
@@ -441,6 +442,19 @@ public class ContextoSglService
                           "com locações registradas e os funcionários do sistema.");
             fontes.Add("Clientes e funcionários");
         }
+
+        // Pergunta sem nenhuma intenção do sistema e sem entidade citada
+        // (ex.: "2 + 2"): fora do escopo. Não herda fontes nem botões de
+        // perguntas anteriores; quem responde é o serviço, dizendo o
+        // limite do assistente, sem citar fonte nenhuma.
+        var temIntencaoOuEntidade = querManutencao || querDevolucoes || querLocacoes
+            || querClientes || querFuncionarios || querResumo || querMaisBarato
+            || querMaisCaro || querFrotaCompleta || querDisponiveis || querCorOuMarca
+            || veiculosCitados.Count > 0 || clienteCitado || usuariosCitados.Count > 0
+            || (querQuem && palavras.Count <= 2);
+        if (!temIntencaoOuEntidade)
+            return new ContextoRecuperado(string.Empty, new List<string>(),
+                new List<AcaoChat>(), ForaDoEscopo: true);
 
         if (fontes.Count == 0)
         {

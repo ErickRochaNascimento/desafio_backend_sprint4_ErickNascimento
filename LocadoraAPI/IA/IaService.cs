@@ -25,6 +25,16 @@ public class IaService : IIaService
     private readonly IProvedorIa _provedor;
     private readonly ILogger<IaService> _logger;
 
+    // Saudações e agradecimentos não são resposta de desambiguação:
+    // não recorrem à pergunta anterior, para não ressuscitar a entidade
+    // (e os botões) da resposta passada.
+    private static readonly HashSet<string> Saudacoes = new()
+    {
+        "oi", "olá", "ola", "obrigado", "obrigada", "valeu", "bom dia",
+        "boa tarde", "boa noite", "tchau", "ok", "certo", "entendi",
+        "perfeito", "ótimo", "otimo"
+    };
+
     public IaService(AppDbContext context, ContextoSglService contexto,
         IProvedorIa provedor, ILogger<IaService> logger)
     {
@@ -41,19 +51,50 @@ public class IaService : IIaService
         if (pergunta.Length > 500) pergunta = pergunta[..500];
 
         // Contexto da conversa: últimas 10 perguntas/respostas. A busca de
-        // dados usa a pergunta atual; só recorre à pergunta anterior quando
-        // a atual é vaga (curta ou com referência, ex.: "qual locação é
-        // essa?"), para não misturar assuntos antigos na recuperação.
+        // dados usa a pergunta atual. Só recorre à pergunta anterior quando
+        // a atual faz referência a ela (ex.: "qual locação é essa?") ou
+        // quando é uma resposta curta de nome que sozinha não encontra
+        // nada (ex.: "rocha" depois da desambiguação). Pergunta nova sem
+        // relação com o sistema (ex.: "2 + 2" depois de "carlos") NÃO
+        // herda a anterior: senão fontes e botões de edição da resposta
+        // passada vazam para uma resposta que não tem a ver com eles.
         var anteriores = (historico ?? new List<ChatIaHistoricoDto>())
             .Where(h => !string.IsNullOrWhiteSpace(h.Pergunta))
             .TakeLast(10).ToList();
-        var perguntaVaga = pergunta.Length < 40
-            || new[] { "esse", "essa", "isso", "ele", "ela", "dele", "dela", "qual locacao", "e o ", "e a " }
-                .Any(t => pergunta.ToLowerInvariant().Contains(t));
-        var perguntaBusca = anteriores.Count == 0 || !perguntaVaga
-            ? pergunta
-            : anteriores[^1].Pergunta + " " + pergunta;
-        var contexto = await _contexto.MontarAsync(perguntaBusca);
+        var perguntaMinuscula = pergunta.ToLowerInvariant();
+        var referencial = new[] { "esse", "essa", "isso", "ele", "ela", "dele", "dela",
+                "qual locacao", "e o ", "e a " }
+            .Any(t => perguntaMinuscula.Contains(t));
+        var nomeCurto = pergunta.Length < 40
+            && pergunta.All(c => char.IsLetter(c) || char.IsWhiteSpace(c))
+            && pergunta.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 3
+            && !Saudacoes.Contains(perguntaMinuscula.Trim().TrimEnd('!', '.', '?'));
+        var contexto = anteriores.Count > 0 && referencial
+            ? await _contexto.MontarAsync(anteriores[^1].Pergunta + " " + pergunta)
+            : await _contexto.MontarAsync(pergunta);
+        if (contexto.ForaDoEscopo && anteriores.Count > 0 && nomeCurto)
+            contexto = await _contexto.MontarAsync(anteriores[^1].Pergunta + " " + pergunta);
+
+        // Fora do escopo: diz o limite do assistente, sem chamar o modelo,
+        // sem fontes e sem botões.
+        if (contexto.ForaDoEscopo)
+        {
+            const string limite =
+                "Não posso responder isso. Sou o assistente do SGL e respondo sobre " +
+                "clientes, veículos, locações, devoluções e vencidas. " +
+                "Para cadastrar um veículo, escreva \"cadastrar veículo\".";
+            cronometro.Stop();
+            await RegistrarAsync(usuarioId, "chat", pergunta, limite,
+                string.Empty, cronometro.ElapsedMilliseconds, null);
+            return new ChatIaResponseDto
+            {
+                Resposta = limite,
+                Fontes = new List<string>(),
+                Acoes = new List<AcaoChatDto>(),
+                IaDisponivel = true,
+                Modelo = _provedor.Modelo
+            };
+        }
         var conversaAnterior = anteriores.Count == 0 ? string.Empty
             : "Conversa anterior (use como contexto: se a pergunta nova não disser de quem ou do que se trata, " +
               "refere-se ao assunto das perguntas anteriores):\n" +
