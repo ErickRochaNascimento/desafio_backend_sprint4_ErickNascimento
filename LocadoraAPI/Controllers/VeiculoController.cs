@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LocadoraAPI.DTOs.Veiculo;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +17,10 @@ public class VeiculoController : ControllerBase
     {
         _veiculoService = veiculoService;
     }
+
+    private int EditorId =>
+        int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
+    private string EditorNome => User.FindFirst(ClaimTypes.Name)?.Value ?? "Usuário";
 
     [HttpGet]
     public async Task<IActionResult> Listar([FromQuery] string? status)
@@ -40,7 +45,7 @@ public class VeiculoController : ControllerBase
     {
         try
         {
-            var veiculo = await _veiculoService.CriarAsync(dto);
+            var veiculo = await _veiculoService.CriarAsync(dto, EditorId, EditorNome);
 
             return CreatedAtAction(nameof(BuscarPorId),
                 new { id = veiculo.Id }, veiculo);
@@ -54,7 +59,7 @@ public class VeiculoController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Atualizar(int id, [FromBody] UpdateVeiculoDto dto)
     {
-        var veiculo = await _veiculoService.AtualizarAsync(id, dto);
+        var veiculo = await _veiculoService.AtualizarAsync(id, dto, EditorId, EditorNome);
 
         if (veiculo is null)
             return NotFound(new { mensagem = "Veículo não encontrado." });
@@ -67,7 +72,7 @@ public class VeiculoController : ControllerBase
     {
         try
         {
-            var veiculo = await _veiculoService.AlterarStatusManutencaoAsync(id, true);
+            var veiculo = await _veiculoService.AlterarStatusManutencaoAsync(id, true, EditorId, EditorNome);
             if (veiculo == null) return NotFound();
             return Ok(veiculo);
         }
@@ -80,7 +85,7 @@ public class VeiculoController : ControllerBase
     [HttpPut("{id}/disponivel")]
     public async Task<IActionResult> VoltarDaManutencao(int id)
     {
-        var veiculo = await _veiculoService.AlterarStatusManutencaoAsync(id, false);
+        var veiculo = await _veiculoService.AlterarStatusManutencaoAsync(id, false, EditorId, EditorNome);
         if (veiculo == null) return NotFound();
         return Ok(veiculo);
     }
@@ -102,6 +107,14 @@ public class VeiculoController : ControllerBase
         {
             return BadRequest(new { mensagem = ex.Message });
         }
+    }
+
+    [HttpGet("disponiveis")]
+    public async Task<IActionResult> DisponiveisNoPeriodo(
+        [FromQuery] DateTime inicio, [FromQuery] DateTime fim)
+    {
+        var veiculos = await _veiculoService.ListarDisponiveisNoPeriodoAsync(inicio, fim);
+        return Ok(veiculos);
     }
 
     [HttpGet("buscar")]

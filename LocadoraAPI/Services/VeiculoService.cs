@@ -38,7 +38,7 @@ public class VeiculoService : IVeiculoService
         return veiculo is null ? null : ToDto(veiculo);
     }
 
-    public async Task<VeiculoResponseDto> CriarAsync(CreateVeiculoDto dto)
+    public async Task<VeiculoResponseDto> CriarAsync(CreateVeiculoDto dto, int editorId, string editorNome)
     {
         var placaNormalizada = dto.Placa.ToUpper().Replace("-", "");
 
@@ -60,7 +60,10 @@ public class VeiculoService : IVeiculoService
             Cambio = ParseCambio(dto.Cambio),
             ValorDiaria = dto.ValorDiaria,
             ConsumoKmLitro = dto.ConsumoKmLitro,
-            Status = StatusVeiculo.Disponivel
+            Status = StatusVeiculo.Disponivel,
+            UltimoEditorId = editorId,
+            UltimoEditorNome = editorNome,
+            EditadoEm = DateTime.UtcNow
         };
 
         _context.Veiculos.Add(veiculo);
@@ -68,7 +71,7 @@ public class VeiculoService : IVeiculoService
         return ToDto(veiculo);
     }
 
-    public async Task<VeiculoResponseDto?> AtualizarAsync(int id, UpdateVeiculoDto dto)
+    public async Task<VeiculoResponseDto?> AtualizarAsync(int id, UpdateVeiculoDto dto, int editorId, string editorNome)
     {
         var veiculo = await _context.Veiculos.FindAsync(id);
 
@@ -83,6 +86,9 @@ public class VeiculoService : IVeiculoService
         veiculo.Cambio = ParseCambio(dto.Cambio);
         veiculo.ValorDiaria = dto.ValorDiaria;
         veiculo.ConsumoKmLitro = dto.ConsumoKmLitro;
+        veiculo.UltimoEditorId = editorId;
+        veiculo.UltimoEditorNome = editorNome;
+        veiculo.EditadoEm = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
         return ToDto(veiculo);
@@ -102,7 +108,7 @@ public class VeiculoService : IVeiculoService
         return true;
     }
 
-    public async Task<VeiculoResponseDto?> AlterarStatusManutencaoAsync(int id, bool emManutencao)
+    public async Task<VeiculoResponseDto?> AlterarStatusManutencaoAsync(int id, bool emManutencao, int editorId, string editorNome)
     {
         var veiculo = await _context.Veiculos.FindAsync(id);
         if (veiculo == null) return null;
@@ -121,8 +127,35 @@ public class VeiculoService : IVeiculoService
             veiculo.Status = StatusVeiculo.Disponivel;
         }
 
+        veiculo.UltimoEditorId = editorId;
+        veiculo.UltimoEditorNome = editorNome;
+        veiculo.EditadoEm = DateTime.UtcNow;
+
         await _context.SaveChangesAsync();
         return ToDto(veiculo);
+    }
+
+    // Disponibilidade pelo periodo: veiculo cuja locacao atual termina
+    // antes do inicio fica livre; manutencao continua fora (sem data
+    // de retorno conhecida).
+    public async Task<List<VeiculoResponseDto>> ListarDisponiveisNoPeriodoAsync(
+        DateTime inicio, DateTime fim)
+    {
+        if (fim <= inicio) fim = inicio.AddDays(1);
+        var ocupados = await _context.Locacoes.AsNoTracking()
+            .Where(l => (l.Status == StatusLocacao.EmAndamento
+                      || l.Status == StatusLocacao.Pendente)
+                     && l.DataInicio < fim
+                     && l.DataDevolucaoPrevista > inicio)
+            .Select(l => l.VeiculoId)
+            .Distinct()
+            .ToListAsync();
+        var veiculos = await _context.Veiculos.AsNoTracking()
+            .Where(v => v.Status != StatusVeiculo.Manutencao
+                     && !ocupados.Contains(v.Id))
+            .OrderBy(v => v.Marca).ThenBy(v => v.Modelo)
+            .ToListAsync();
+        return veiculos.Select(ToDto).ToList();
     }
 
     public async Task<List<VeiculoResponseDto>> BuscarAsync(string? termo, string? status)
@@ -155,7 +188,9 @@ public class VeiculoService : IVeiculoService
         ValorDiaria = v.ValorDiaria,
         ConsumoKmLitro = v.ConsumoKmLitro,
         Status = v.Status.ToString(),
-        CriadoEm = v.CriadoEm
+        CriadoEm = v.CriadoEm,
+        UltimoEditorNome = v.UltimoEditorNome,
+        EditadoEm = v.EditadoEm
     };
 
     private static CategoriaVeiculo ParseCategoria(string? valor)

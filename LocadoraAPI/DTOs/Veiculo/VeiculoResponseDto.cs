@@ -15,4 +15,6 @@ public class VeiculoResponseDto
     public decimal ConsumoKmLitro { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime CriadoEm { get; set; }
+    public string? UltimoEditorNome { get; set; }
+    public DateTime? EditadoEm { get; set; }
 }

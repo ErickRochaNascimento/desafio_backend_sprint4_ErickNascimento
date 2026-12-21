@@ -69,14 +69,18 @@ public class LocacaoService : ILocacaoService
                 throw new InvalidOperationException("O e-mail do cliente é inválido. Deve conter '@' e '.'.");
             }
 
-            var clienteJaExiste = await _context.Locacoes.AnyAsync(l => l.CpfCliente == cpfLimpo);
+            var clienteJaExiste = await _context.Locacoes.AnyAsync(l => l.CpfCliente == cpfLimpo)
+                || await _context.Clientes.AnyAsync(c => c.Cpf == cpfLimpo);
             if (clienteJaExiste)
             {
                 throw new InvalidOperationException("Este CPF já está cadastrado. Por favor, utilize a aba 'Buscar existente' para este cliente.");
             }
         }
 
-        veiculo.Status = StatusVeiculo.Alugado;
+        // So marca alugado se a locacao ja comecou; reserva futura
+        // mantem o status atual ate o inicio.
+        if (dto.DataInicio <= DateTime.UtcNow)
+            veiculo.Status = StatusVeiculo.Alugado;
 
         var locacao = new Locacao
         {
@@ -118,7 +122,9 @@ public class LocacaoService : ILocacaoService
 
         locacao.Status = StatusLocacao.Concluida;
         locacao.DataDevolucaoReal = DateTime.UtcNow;
-        locacao.Veiculo.Status = StatusVeiculo.Disponivel;
+        if (!await _context.Locacoes.AnyAsync(l => l.VeiculoId == locacao.VeiculoId
+                && l.Id != locacao.Id && l.Status == StatusLocacao.EmAndamento))
+            locacao.Veiculo.Status = StatusVeiculo.Disponivel;
 
         await _context.SaveChangesAsync();
         return ToDto(locacao);
@@ -139,7 +145,9 @@ public class LocacaoService : ILocacaoService
                 "Apenas locações pendentes ou em andamento podem ser canceladas.");
 
         locacao.Status = StatusLocacao.Cancelada;
-        locacao.Veiculo.Status = StatusVeiculo.Disponivel;
+        if (!await _context.Locacoes.AnyAsync(l => l.VeiculoId == locacao.VeiculoId
+                && l.Id != locacao.Id && l.Status == StatusLocacao.EmAndamento))
+            locacao.Veiculo.Status = StatusVeiculo.Disponivel;
 
         await _context.SaveChangesAsync();
         return ToDto(locacao);
@@ -185,6 +193,10 @@ public class LocacaoService : ILocacaoService
     }
 
 
+    private static int Diarias(Locacao l)
+        => Math.Max(1, (int)Math.Ceiling(
+            (l.DataDevolucaoPrevista - l.DataInicio).TotalDays));
+
     private static LocacaoResponseDto ToDto(Locacao l)
     {
         var endCompleto = string.Join(", ",
@@ -205,7 +217,9 @@ public class LocacaoService : ILocacaoService
             DataDevolucaoPrevista = l.DataDevolucaoPrevista,
             DataDevolucaoReal = l.DataDevolucaoReal,
             Status = l.Status.ToString(),
-            CriadoEm = l.CriadoEm
+            CriadoEm = l.CriadoEm,
+            Diarias = Diarias(l),
+            ValorTotal = Diarias(l) * l.Veiculo.ValorDiaria
         };
     }
 }

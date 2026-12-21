@@ -19,5 +19,11 @@ public class Veiculo
 	public StatusVeiculo Status { get; set; } = StatusVeiculo.Disponivel;
 	public DateTime CriadoEm { get; set; } = DateTime.UtcNow;
 
+	// Auditoria: quem editou por último (registros antigos ficam sem
+	// autor até a próxima edição).
+	public int? UltimoEditorId { get; set; }
+	public string? UltimoEditorNome { get; set; }
+	public DateTime? EditadoEm { get; set; }
+
 	public ICollection<Locacao> Locacoes { get; set; } = new List<Locacao>();
 }

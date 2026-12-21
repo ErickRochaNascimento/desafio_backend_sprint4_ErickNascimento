@@ -12,5 +12,7 @@ public class ClienteResponseDto
     public string EnderecoCompleto { get; set; } = string.Empty;
     public int TotalLocacoes { get; set; }
     public bool EmLocacao { get; set; }
-    public DateTime UltimaLocacao { get; set; }
+    public DateTime? UltimaLocacao { get; set; }
+    public string? UltimoEditorNome { get; set; }
+    public DateTime? EditadoEm { get; set; }
 }

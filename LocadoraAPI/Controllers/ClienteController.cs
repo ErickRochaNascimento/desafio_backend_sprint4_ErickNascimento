@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LocadoraAPI.DTOs.Cliente;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -15,6 +16,24 @@ public class ClienteController : ControllerBase
     public ClienteController(IClienteService clienteService)
     {
         _clienteService = clienteService;
+    }
+
+    private int EditorId =>
+        int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
+    private string EditorNome => User.FindFirst(ClaimTypes.Name)?.Value ?? "Usuário";
+
+    [HttpPost]
+    public async Task<IActionResult> Cadastrar([FromBody] CreateClienteDto dto)
+    {
+        try
+        {
+            var cliente = await _clienteService.CadastrarAsync(dto, EditorId, EditorNome);
+            return Ok(cliente);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensagem = ex.Message });
+        }
     }
 
     [HttpGet]
@@ -38,7 +57,7 @@ public class ClienteController : ControllerBase
     public async Task<IActionResult> AtualizarDados(
         string cpf, [FromBody] AtualizarClienteDto dto)
     {
-        var sucesso = await _clienteService.AtualizarDadosAsync(cpf, dto);
+        var sucesso = await _clienteService.AtualizarDadosAsync(cpf, dto, EditorId, EditorNome);
 
         if (!sucesso)
             return NotFound(new { mensagem = "Cliente não encontrado." });

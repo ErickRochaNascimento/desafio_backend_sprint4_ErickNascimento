@@ -15,4 +15,7 @@ public class LocacaoResponseDto
     public DateTime? DataDevolucaoReal { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime CriadoEm { get; set; }
+    // Valor da locação: diárias do período x diária do veículo.
+    public int Diarias { get; set; }
+    public decimal ValorTotal { get; set; }
 }

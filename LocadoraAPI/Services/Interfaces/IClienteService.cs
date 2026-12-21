@@ -6,5 +6,6 @@ public interface IClienteService
 {
     Task<List<ClienteResponseDto>> ListarAsync(string? filtro);
     Task<List<ClienteResponseDto>> BuscarAsync(string termo);
-    Task<bool> AtualizarDadosAsync(string cpf, AtualizarClienteDto dto);
+    Task<ClienteResponseDto> CadastrarAsync(CreateClienteDto dto, int editorId, string editorNome);
+    Task<bool> AtualizarDadosAsync(string cpf, AtualizarClienteDto dto, int editorId, string editorNome);
 }

@@ -10,6 +10,7 @@ public class AppDbContext : DbContext
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public DbSet<Usuario> Usuarios { get; set; }
+    public DbSet<Cliente> Clientes { get; set; }
     public DbSet<Veiculo> Veiculos { get; set; }
     public DbSet<Locacao> Locacoes { get; set; }
     public DbSet<InteracaoIA> InteracoesIA { get; set; }
@@ -30,6 +31,16 @@ public class AppDbContext : DbContext
             e.Property(u => u.Perfil).HasConversion<string>();
         });
 
+        modelBuilder.Entity<Cliente>(e =>
+        {
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Nome).IsRequired().HasMaxLength(100);
+            e.Property(c => c.Cpf).IsRequired().HasMaxLength(11);
+            e.HasIndex(c => c.Cpf).IsUnique();
+            e.Property(c => c.Email).HasMaxLength(100);
+            e.Property(c => c.UltimoEditorNome).HasMaxLength(100);
+        });
+
         modelBuilder.Entity<Veiculo>(e =>
         {
             e.HasKey(v => v.Id);
@@ -43,6 +54,7 @@ public class AppDbContext : DbContext
             e.Property(v => v.Cambio).HasConversion<string>().HasMaxLength(20);
             e.Property(v => v.ValorDiaria).HasColumnType("decimal(10,2)");
             e.Property(v => v.ConsumoKmLitro).HasColumnType("decimal(5,2)");
+            e.Property(v => v.UltimoEditorNome).HasMaxLength(100);
         });
 
         modelBuilder.Entity<Locacao>(e =>
