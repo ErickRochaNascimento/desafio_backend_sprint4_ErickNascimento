@@ -11,6 +11,7 @@ public class VeiculoResponseDto
     public string Categoria { get; set; } = "Economico";
     public int Lugares { get; set; } = 5;
     public string Cambio { get; set; } = "Manual";
+    public string Motorizacao { get; set; } = "Combustao";
     public decimal ValorDiaria { get; set; }
     public decimal ConsumoKmLitro { get; set; }
     public string Status { get; set; } = string.Empty;

@@ -52,6 +52,7 @@ public class AppDbContext : DbContext
             e.Property(v => v.Status).HasConversion<string>();
             e.Property(v => v.Categoria).HasConversion<string>().HasMaxLength(30);
             e.Property(v => v.Cambio).HasConversion<string>().HasMaxLength(20);
+            e.Property(v => v.Motorizacao).HasConversion<string>().HasMaxLength(20);
             e.Property(v => v.ValorDiaria).HasColumnType("decimal(10,2)");
             e.Property(v => v.ConsumoKmLitro).HasColumnType("decimal(5,2)");
             e.Property(v => v.UltimoEditorNome).HasMaxLength(100);

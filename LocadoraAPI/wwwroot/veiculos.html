@@ -48,6 +48,7 @@
                             <th>Categoria</th>
                             <th>Lugares</th>
                             <th>Câmbio</th>
+                            <th>Motorização</th>
                             <th>Diária</th>
                             <th>Status</th>
                             <th>Última edição</th>
@@ -55,7 +56,7 @@
                         </tr>
                     </thead>
                     <tbody id="tabela">
-                        <tr><td colspan="12" class="text-center py-4 text-muted">Carregando...</td></tr>
+                        <tr><td colspan="13" class="text-center py-4 text-muted">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -108,6 +109,16 @@
                         </div>
                     </div>
                     <div class="row g-2 mt-1">
+                        <div class="col-6">
+                            <label class="form-label">Motorização</label>
+                            <select id="motorizacao" class="form-select">
+                                <option value="Combustao">Combustão</option>
+                                <option value="Hibrido">Híbrido</option>
+                                <option value="Eletrico">Elétrico</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mt-1">
                         <div class="col-4">
                             <label class="form-label">Lugares</label>
                             <input type="number" id="lugares" class="form-control" value="5" min="1" max="20">
@@ -146,6 +157,12 @@
         checkAuth();
         renderNavbar('veiculos');
 
+        const rotuloMotorizacao = {
+            Combustao: 'Combustão',
+            Hibrido: 'Híbrido',
+            Eletrico: 'Elétrico'
+        };
+
         const badgeStatus = {
             Disponivel: '<span class="badge bg-success">Disponível</span>',
             Alugado: '<span class="badge bg-primary">Alugado</span>',
@@ -169,7 +186,7 @@
             const isAdmin = getPerfil() === 'Administrador';
 
             if (!data.length) {
-                tbody.innerHTML = `<tr><td colspan="12" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="13" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
                 return;
             }
 
@@ -199,6 +216,7 @@
                             <td>${escaparTexto(capitalizar(v.categoria ?? 'Economico'))}</td>
                             <td>${v.lugares ?? 5}</td>
                             <td>${escaparTexto(capitalizar(v.cambio ?? 'Manual'))}</td>
+                            <td>${escaparTexto(rotuloMotorizacao[v.motorizacao] ?? 'Combustão')}</td>
                             <td>R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}</td>
                             <td>${badgeStatus[v.status] || v.status}</td>
                             <td>${v.ultimoEditorNome
@@ -236,6 +254,7 @@
             document.getElementById('ano').value = new Date().getFullYear();
             document.getElementById('categoria').value = 'Economico';
             document.getElementById('cambio').value = 'Manual';
+            document.getElementById('motorizacao').value = 'Combustao';
             document.getElementById('lugares').value = 5;
             document.getElementById('valorDiaria').value = 0;
             document.getElementById('consumoKmLitro').value = 0;
@@ -256,6 +275,7 @@
             document.getElementById('cor').value = v.cor;
             document.getElementById('categoria').value = v.categoria ?? 'Economico';
             document.getElementById('cambio').value = v.cambio ?? 'Manual';
+            document.getElementById('motorizacao').value = v.motorizacao ?? 'Combustao';
             document.getElementById('lugares').value = v.lugares ?? 5;
             document.getElementById('valorDiaria').value = v.valorDiaria ?? 0;
             document.getElementById('consumoKmLitro').value = v.consumoKmLitro ?? 0;
@@ -278,6 +298,7 @@
             const cor = document.getElementById('cor').value.trim();
             const categoria = document.getElementById('categoria').value;
             const cambio = document.getElementById('cambio').value;
+            const motorizacao = document.getElementById('motorizacao').value;
             const lugares = parseInt(document.getElementById('lugares').value) || 5;
             const valorDiaria = parseFloat(document.getElementById('valorDiaria').value) || 0;
             const consumoKmLitro = parseFloat(document.getElementById('consumoKmLitro').value) || 0;
@@ -299,7 +320,7 @@
 
             const url = id ? `${API}/veiculos/${id}` : `${API}/veiculos`;
             const method = id ? 'PUT' : 'POST';
-            const body = id ? { modelo, marca, ano, cor, categoria, lugares, cambio, valorDiaria, consumoKmLitro } : { placa, modelo, marca, ano, cor, categoria, lugares, cambio, valorDiaria, consumoKmLitro };
+            const body = id ? { modelo, marca, ano, cor, categoria, lugares, cambio, motorizacao, valorDiaria, consumoKmLitro } : { placa, modelo, marca, ano, cor, categoria, lugares, cambio, motorizacao, valorDiaria, consumoKmLitro };
 
             const res = await fetchWithAuth(url, {
                 method,

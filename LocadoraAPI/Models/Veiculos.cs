@@ -14,6 +14,7 @@ public class Veiculo
 	public CategoriaVeiculo Categoria { get; set; } = CategoriaVeiculo.Economico;
 	public int Lugares { get; set; } = 5;
 	public TipoCambio Cambio { get; set; } = TipoCambio.Manual;
+	public TipoMotorizacao Motorizacao { get; set; } = TipoMotorizacao.Combustao;
 	public decimal ValorDiaria { get; set; }
 	public decimal ConsumoKmLitro { get; set; }
 	public StatusVeiculo Status { get; set; } = StatusVeiculo.Disponivel;

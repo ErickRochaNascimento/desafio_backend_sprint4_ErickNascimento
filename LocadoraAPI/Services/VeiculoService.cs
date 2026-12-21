@@ -58,6 +58,7 @@ public class VeiculoService : IVeiculoService
             Categoria = ParseCategoria(dto.Categoria),
             Lugares = dto.Lugares > 0 ? dto.Lugares : 5,
             Cambio = ParseCambio(dto.Cambio),
+            Motorizacao = ParseMotorizacao(dto.Motorizacao),
             ValorDiaria = dto.ValorDiaria,
             ConsumoKmLitro = dto.ConsumoKmLitro,
             Status = StatusVeiculo.Disponivel,
@@ -84,6 +85,7 @@ public class VeiculoService : IVeiculoService
         veiculo.Categoria = ParseCategoria(dto.Categoria);
         veiculo.Lugares = dto.Lugares > 0 ? dto.Lugares : veiculo.Lugares;
         veiculo.Cambio = ParseCambio(dto.Cambio);
+        veiculo.Motorizacao = ParseMotorizacao(dto.Motorizacao);
         veiculo.ValorDiaria = dto.ValorDiaria;
         veiculo.ConsumoKmLitro = dto.ConsumoKmLitro;
         veiculo.UltimoEditorId = editorId;
@@ -185,6 +187,7 @@ public class VeiculoService : IVeiculoService
         Categoria = v.Categoria.ToString(),
         Lugares = v.Lugares,
         Cambio = v.Cambio.ToString(),
+        Motorizacao = v.Motorizacao.ToString(),
         ValorDiaria = v.ValorDiaria,
         ConsumoKmLitro = v.ConsumoKmLitro,
         Status = v.Status.ToString(),
@@ -198,4 +201,17 @@ public class VeiculoService : IVeiculoService
 
     private static TipoCambio ParseCambio(string? valor)
         => Enum.TryParse<TipoCambio>(valor, true, out var c) ? c : TipoCambio.Manual;
+
+    // Aceita com ou sem acento ("Híbrido", "Elétrico", "Combustão");
+    // valor desconhecido cai no padrão Combustao, como categoria/câmbio.
+    private static TipoMotorizacao ParseMotorizacao(string? valor)
+    {
+        var semAcento = new string((valor ?? string.Empty).Trim()
+            .Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+                != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray());
+        return Enum.TryParse<TipoMotorizacao>(semAcento, true, out var m)
+            ? m : TipoMotorizacao.Combustao;
+    }
 }

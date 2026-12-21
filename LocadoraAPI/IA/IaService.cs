@@ -143,7 +143,8 @@ public class IaService : IIaService
     {
         var cronometro = Stopwatch.StartNew();
         var criterios = new CriteriosRecomendacao(
-            Math.Clamp(dto.Lugares, 1, 20), dto.Cambio, dto.Categoria, dto.Uso, dto.OrcamentoDiaria);
+            Math.Clamp(dto.Lugares, 1, 20), dto.Cambio, dto.Categoria, dto.Uso, dto.OrcamentoDiaria,
+            dto.Motorizacao);
 
         // Disponibilidade pelo periodo: com data de inicio, veiculo cuja
         // locacao atual termina antes fica livre; manutencao continua fora.
@@ -168,7 +169,8 @@ public class IaService : IIaService
             {
                 Veiculo = v,
                 Pontuavel = new VeiculoPontuavel(v.Id, v.Categoria.ToString(), v.Lugares,
-                    v.Cambio.ToString(), v.ValorDiaria, v.ConsumoKmLitro, v.Ano)
+                    v.Cambio.ToString(), v.ValorDiaria, v.ConsumoKmLitro, v.Ano,
+                    v.Motorizacao.ToString())
             })
             .ToList();
         var queAtendem = pontuados
@@ -191,6 +193,7 @@ public class IaService : IIaService
                     Categoria = x.Veiculo.Categoria.ToString(),
                     Lugares = x.Veiculo.Lugares,
                     Cambio = x.Veiculo.Cambio.ToString(),
+                    Motorizacao = x.Veiculo.Motorizacao.ToString(),
                     ValorDiaria = x.Veiculo.ValorDiaria,
                     ConsumoKmLitro = x.Veiculo.ConsumoKmLitro,
                     Pontuacao = pontuacao,
@@ -229,6 +232,7 @@ public class IaService : IIaService
                 "Não invente dados, não altere preços nem a ordem, e não prometa reserva: a locação depende " +
                 "de confirmação do funcionário.\n\n" +
                 $"Critérios: {criterios.Lugares} lugares, câmbio {criterios.Cambio ?? "sem preferência"}, " +
+                $"motorização {criterios.Motorizacao ?? "sem preferência"}, " +
                 $"categoria {criterios.Categoria ?? "sem preferência"}, uso {criterios.Uso ?? "não informado"}, " +
                 $"orçamento de diária R$ {criterios.OrcamentoDiaria:0.00}.\n\n" +
                 justificativaDeterministica;
@@ -246,7 +250,7 @@ public class IaService : IIaService
 
         cronometro.Stop();
         await RegistrarAsync(usuarioId, "recomendacao",
-            $"lugares={criterios.Lugares}; cambio={criterios.Cambio}; categoria={criterios.Categoria}; " +
+            $"lugares={criterios.Lugares}; cambio={criterios.Cambio}; motorizacao={criterios.Motorizacao}; categoria={criterios.Categoria}; " +
             $"uso={criterios.Uso}; orcamento={criterios.OrcamentoDiaria:0.00}",
             resposta.Justificativa,
             string.Join("; ", recomendados.Select(v => $"Veículo #{v.VeiculoId} placa {v.Placa} {v.Pontuacao} pontos")),

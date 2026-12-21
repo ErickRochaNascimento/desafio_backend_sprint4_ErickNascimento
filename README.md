@@ -16,7 +16,7 @@ O SGL (Sistema de Gestão de Locação) permite o controle de veículos (frota),
 - Gerenciamento de usuários e funcionários, restrito ao administrador
 - Dashboard com totais da frota e atividades do dia (locações, devoluções e cancelamentos)
 - Assistente interno com IA (RAG sobre os dados reais da frota e das locações, com fontes)
-- Recomendação de veículo por lugares, câmbio, categoria, uso e orçamento da diária
+- Recomendação de veículo por lugares, câmbio, motorização (híbrido, elétrico ou combustão), categoria, uso e orçamento da diária
 - Registro de auditoria das interações de IA na tabela `InteracoesIA`
 - Autenticação JWT com hash seguro de senhas (BCrypt)
 - Documentação interativa da API com Swagger
@@ -106,7 +106,7 @@ Recursos:
    cadastrar um veículo: coleta guiada, resumo e confirmação na tela
    antes de gravar.
 2. **Recomendação de veículo** — filtro e pontuação determinísticos em
-   código (nota de 0 a 100; lugares, câmbio, categoria, uso, diária e
+   código (nota de 0 a 100; lugares, câmbio, motorização, categoria, uso, diária e
    consumo), só com veículos disponíveis; se nenhum atender a todos os
    critérios, mostra os mais próximos. O modelo apenas justifica o
    top 3. O botão "Usar este veículo" abre a nova locação com o
@@ -145,7 +145,7 @@ Update-Database
 No banco publicado, se não for possível rodar a migration, executar o
 script equivalente `docs/sql/20261214-campos-veiculo-e-interacoes-ia.sql`
 (Import SQL / Run T-SQL no painel). Depois, preencher categoria, lugares,
-câmbio, diária e consumo dos veículos na tela de Veículos para a
+câmbio, motorização, diária e consumo dos veículos na tela de Veículos para a
 recomendação funcionar bem.
 
 Testes da pontuação da recomendação:

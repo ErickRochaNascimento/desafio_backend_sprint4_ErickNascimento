@@ -29,6 +29,7 @@ public class RecomendacaoIaRequestDto
 {
     public int Lugares { get; set; } = 5;
     public string? Cambio { get; set; }
+    public string? Motorizacao { get; set; } // Combustao | Hibrido | Eletrico
     public string? Categoria { get; set; }
     public string? Uso { get; set; } // cidade | viagem | carga
     public decimal OrcamentoDiaria { get; set; }
@@ -48,6 +49,7 @@ public class VeiculoRecomendadoDto
     public string Categoria { get; set; } = string.Empty;
     public int Lugares { get; set; }
     public string Cambio { get; set; } = string.Empty;
+    public string Motorizacao { get; set; } = string.Empty;
     public decimal ValorDiaria { get; set; }
     public decimal ConsumoKmLitro { get; set; }
     public int Pontuacao { get; set; }

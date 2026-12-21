@@ -10,9 +10,9 @@ void Verificar(string nome, bool condicao)
     if (!condicao) falhas++;
 }
 
-var economico = new VeiculoPontuavel(1, "Economico", 5, "Manual", 120m, 15m, 2023);
-var suv = new VeiculoPontuavel(2, "SUV", 7, "Automatico", 320m, 9m, 2024);
-var utilitario = new VeiculoPontuavel(3, "Utilitario", 3, "Manual", 200m, 10m, 2020);
+var economico = new VeiculoPontuavel(1, "Economico", 5, "Manual", 120m, 15m, 2023, "Combustao");
+var suv = new VeiculoPontuavel(2, "SUV", 7, "Automatico", 320m, 9m, 2024, "Hibrido");
+var utilitario = new VeiculoPontuavel(3, "Utilitario", 3, "Manual", 200m, 10m, 2020, "Combustao");
 
 // Filtro: lugares insuficientes e diária acima do orçamento são excluídos.
 Verificar("filtro exclui lugares insuficientes",
@@ -41,10 +41,24 @@ var (pontosSemCriterio, _) = RecomendacaoPontuacao.Pontuar(economico,
 Verificar("pontuação sem orçamento/preferências é positiva", pontosSemCriterio > 30);
 
 // Nota sempre na escala de 0 a 100, mesmo no melhor caso possível.
-var perfeito = new VeiculoPontuavel(4, "Economico", 5, "Manual", 50m, 16m, 2025);
+var perfeito = new VeiculoPontuavel(4, "Economico", 5, "Manual", 50m, 16m, 2025, "Eletrico");
 var (pontosPerfeito, _) = RecomendacaoPontuacao.Pontuar(perfeito,
     new CriteriosRecomendacao(5, "Manual", null, "cidade", 500m));
 Verificar("nota máxima não passa de 100", pontosPerfeito <= 100 && pontosPerfeito > 90);
+
+// Motorização escolhida na recomendação: quem é do tipo pedido pontua
+// mais que um igual de outro tipo, sem passar de 100.
+var criteriosEletrico = new CriteriosRecomendacao(5, "Manual", null, "cidade", 400m, "Eletrico");
+var (pontosEletrico, motivosEletrico) = RecomendacaoPontuacao.Pontuar(perfeito, criteriosEletrico);
+var (pontosCombustao, _) = RecomendacaoPontuacao.Pontuar(economico, criteriosEletrico);
+Verificar("elétrico pontua mais quando o tipo pedido é elétrico",
+    pontosEletrico > pontosCombustao && pontosEletrico <= 100);
+Verificar("motivos citam a motorização pedida",
+    motivosEletrico.Any(m => m.Contains("elétrico")));
+var criteriosHibrido = new CriteriosRecomendacao(7, "Automatico", null, "viagem", 400m, "Hibrido");
+var (pontosSuvHibrido, _) = RecomendacaoPontuacao.Pontuar(suv, criteriosHibrido);
+Verificar("híbrido pontua mais quando o tipo pedido é híbrido",
+    pontosSuvHibrido > pontosSuvFamilia);
 
 // Veículo que não atende (lugares/orçamento) pontua menos que o que atende:
 // é a base para mostrar o mais próximo quando nenhum atende a tudo.

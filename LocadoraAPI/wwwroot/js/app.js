@@ -355,6 +355,13 @@ function avisoModal(mensagem) {
         { chave: 'cambio', rotulo: 'Câmbio', pergunta: 'Câmbio Manual ou Automatico?',
           validar: v => ['manual', 'automatico', 'automático'].includes(v.trim().toLowerCase()),
           converter: v => v.trim().toLowerCase().startsWith('manual') ? 'Manual' : 'Automatico' },
+        { chave: 'motorizacao', rotulo: 'Motorização',
+          pergunta: 'Qual é o tipo de motorização? Híbrido, Elétrico ou Combustão',
+          validar: v => ['hibrido', 'híbrido', 'eletrico', 'elétrico', 'combustao', 'combustão']
+              .includes(v.trim().toLowerCase()),
+          converter: v => ({ hibrido: 'Hibrido', 'híbrido': 'Hibrido',
+                             eletrico: 'Eletrico', 'elétrico': 'Eletrico',
+                             combustao: 'Combustao', 'combustão': 'Combustao' })[v.trim().toLowerCase()] },
         { chave: 'valorDiaria', rotulo: 'Diária (R$)', pergunta: 'Qual é o valor da diária em reais? (ex.: 119.90)',
           validar: v => !isNaN(parseFloat(v.replace(',', '.'))) && parseFloat(v.replace(',', '.')) >= 0,
           converter: v => parseFloat(v.replace(',', '.')) },

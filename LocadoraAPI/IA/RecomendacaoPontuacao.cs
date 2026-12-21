@@ -3,16 +3,19 @@ namespace LocadoraAPI.IA;
 /// <summary>Dados mínimos de um veículo para a pontuação (sem depender do EF Core).</summary>
 public record VeiculoPontuavel(
     int Id, string Categoria, int Lugares, string Cambio,
-    decimal ValorDiaria, decimal ConsumoKmLitro, int Ano);
+    decimal ValorDiaria, decimal ConsumoKmLitro, int Ano,
+    string Motorizacao = "Combustao");
 
 /// <summary>Critérios informados pelo funcionário para a recomendação.</summary>
 public record CriteriosRecomendacao(
-    int Lugares, string? Cambio, string? Categoria, string? Uso, decimal OrcamentoDiaria);
+    int Lugares, string? Cambio, string? Categoria, string? Uso, decimal OrcamentoDiaria,
+    string? Motorizacao = null);
 
 /// <summary>
 /// Filtro e pontuação determinísticos da recomendação de veículo.
-/// A nota vai de 0 a 100 pontos: lugares até 25, câmbio até 20,
-/// categoria/uso até 20, diária até 15, consumo até 12 e ano até 8.
+/// A nota vai de 0 a 100 pontos: lugares até 25, câmbio até 15,
+/// categoria/uso até 15, motorização até 10, diária até 15,
+/// consumo até 12 e ano até 8.
 /// Quem escolhe e ordena é o código; o modelo de linguagem apenas
 /// justifica o resultado (top 3) já pontuado.
 /// </summary>
@@ -40,10 +43,10 @@ public static class RecomendacaoPontuacao
         if (!string.IsNullOrWhiteSpace(c.Cambio))
         {
             if (string.Equals(v.Cambio, c.Cambio, StringComparison.OrdinalIgnoreCase))
-            { pontos += 20; motivos.Add($"câmbio {v.Cambio.ToLowerInvariant()} como pedido"); }
+            { pontos += 15; motivos.Add($"câmbio {v.Cambio.ToLowerInvariant()} como pedido"); }
             else motivos.Add($"câmbio {v.Cambio.ToLowerInvariant()} (diferente do pedido)");
         }
-        else { pontos += 10; }
+        else { pontos += 7; }
 
         var categoriaDesejada = !string.IsNullOrWhiteSpace(c.Categoria)
             ? c.Categoria
@@ -58,10 +61,20 @@ public static class RecomendacaoPontuacao
         {
             if (string.Equals(v.Categoria, categoriaDesejada, StringComparison.OrdinalIgnoreCase)
                 || (categoriaDesejada == "Intermediario" && v.Categoria == "SUV"))
-            { pontos += 20; motivos.Add($"categoria {v.Categoria} adequada ao uso"); }
+            { pontos += 15; motivos.Add($"categoria {v.Categoria} adequada ao uso"); }
             else motivos.Add($"categoria {v.Categoria}");
         }
-        else { pontos += 10; }
+        else { pontos += 7; }
+
+        // Motorização escolhida na recomendação (híbrido, elétrico ou
+        // combustão): preferência na nota, como câmbio e categoria.
+        if (!string.IsNullOrWhiteSpace(c.Motorizacao))
+        {
+            if (string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase))
+            { pontos += 10; motivos.Add($"motorização {RotuloMotorizacao(v.Motorizacao)} como pedido"); }
+            else motivos.Add($"motorização {RotuloMotorizacao(v.Motorizacao)} (diferente do pedido)");
+        }
+        else { pontos += 5; }
 
         if (v.ValorDiaria > 0)
         {
@@ -89,4 +102,12 @@ public static class RecomendacaoPontuacao
 
         return (Math.Clamp(pontos, 0, 100), motivos);
     }
+
+    public static string RotuloMotorizacao(string? motorizacao)
+        => motorizacao switch
+        {
+            "Hibrido" => "híbrido",
+            "Eletrico" => "elétrico",
+            _ => "combustão"
+        };
 }

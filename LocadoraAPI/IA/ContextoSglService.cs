@@ -95,8 +95,17 @@ public class ContextoSglService
         var marcasCitadas = veiculos.Select(v => v.Marca).Distinct()
             .Where(marca => q.Contains(Normalizar(marca)))
             .ToList();
-        var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0)
-            && Contem(q, "veiculo", "carro", "frota", "tenho", "quais");
+        // Tipo de motorização citado (ex.: "quais veículos elétricos
+        // tenho?", "tem algum híbrido?"): lista só os daquele tipo.
+        var tokensPergunta = Tokenizar(q);
+        TipoMotorizacao? motorizacaoCitada =
+            tokensPergunta.Any(t => t.StartsWith("hibrid")) ? TipoMotorizacao.Hibrido
+            : tokensPergunta.Any(t => t.StartsWith("eletric")) ? TipoMotorizacao.Eletrico
+            : tokensPergunta.Any(t => t.StartsWith("combust")) ? TipoMotorizacao.Combustao
+            : null;
+        var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0
+                || motorizacaoCitada != null)
+            && Contem(q, "veiculo", "carro", "frota", "tenho", "quais", "algum", "alguma", "tem");
 
         // Pessoa citada na pergunta: aceita só o primeiro nome ou um trecho
         // do nome (ex.: "Quem é beatriz?" encontra Beatriz Santos Lima).
@@ -216,8 +225,12 @@ public class ContextoSglService
             var filtrados = veiculos
                 .Where(v => coresCitadas.Count == 0 || coresCitadas.Contains(v.Cor))
                 .Where(v => marcasCitadas.Count == 0 || marcasCitadas.Contains(v.Marca))
+                .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
                 .ToList();
-            var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas));
+            var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas)
+                .Concat(motorizacaoCitada == null
+                    ? Enumerable.Empty<string>()
+                    : new[] { RotuloMotorizacao(motorizacaoCitada.Value) }));
             sb.AppendLine($"Veiculos {rotulo} ({filtrados.Count}):");
             foreach (var v in filtrados.Take(30))
                 sb.AppendLine(LinhaVeiculo(v));
@@ -470,8 +483,16 @@ public class ContextoSglService
 
     private static string LinhaVeiculo(Veiculo v)
         => $"- {v.Marca} {v.Modelo} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {v.Cor} | " +
-           $"{v.Categoria} | {v.Lugares} lugares | {v.Cambio} | " +
+           $"{v.Categoria} | {v.Lugares} lugares | {v.Cambio} | {RotuloMotorizacao(v.Motorizacao)} | " +
            $"R$ {v.ValorDiaria:0.00}/dia | {v.ConsumoKmLitro:0.0} km/l | {v.Status}";
+
+    private static string RotuloMotorizacao(TipoMotorizacao motorizacao)
+        => motorizacao switch
+        {
+            TipoMotorizacao.Hibrido => "Híbrido",
+            TipoMotorizacao.Eletrico => "Elétrico",
+            _ => "Combustão"
+        };
 
     private static string LinhaLocacao(Locacao l, bool comHora = false)
     {
@@ -501,7 +522,9 @@ public class ContextoSglService
         "barato", "barata", "caro", "cara", "mais", "menos", "feita",
         "feitas", "cadastrou", "registrou", "cadastradas", "registradas",
         "pelo", "pela", "alguma", "algum", "quero", "preciso", "mostra",
-        "mostre", "diz", "fala", "tenho", "preco", "diaria", "conta"
+        "mostre", "diz", "fala", "tenho", "preco", "diaria", "conta",
+        "hibrido", "hibridos", "hibrida", "eletrico", "eletricos",
+        "eletrica", "combustao", "motorizacao", "tipo"
     };
 
     // Quebra o texto em palavras sem pontuação: "beatriz?" vira "beatriz".

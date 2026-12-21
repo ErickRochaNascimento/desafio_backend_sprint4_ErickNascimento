@@ -15,3 +15,15 @@ public enum TipoCambio
     Manual,
     Automatico
 }
+
+/// <summary>
+/// Tipo de motorização do veículo: híbrido, elétrico ou combustão.
+/// Gravado no banco como texto (Combustao, Hibrido, Eletrico); a tela
+/// e o chat mostram com acento.
+/// </summary>
+public enum TipoMotorizacao
+{
+    Combustao,
+    Hibrido,
+    Eletrico
+}
