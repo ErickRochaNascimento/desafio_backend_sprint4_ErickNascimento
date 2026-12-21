@@ -71,15 +71,17 @@
                             <th>Início</th>
                             <th>Devolução prevista</th>
                             <th>Status</th>
+                            <th>Valor</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody id="tabela">
-                        <tr><td colspan="8" class="text-center py-4 text-muted">Carregando...</td></tr>
+                        <tr><td colspan="9" class="text-center py-4 text-muted">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
+        <div id="paginacao"></div>
     </div>
 
     <!-- ══════════════ MODAL NOVA LOCAÇÃO ══════════════ -->
@@ -93,14 +95,31 @@
                 <div class="modal-body">
                     <div id="alertaModal" class="alert d-none"></div>
 
+                    <!-- ── PERÍODO (primeiro a data, depois o veículo) ── -->
+                    <h6 class="fw-semibold mb-2">Período</h6>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Data início</label>
+                            <input type="datetime-local" id="dataInicio" class="form-control"
+                                   onchange="periodoMudou()">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Devolução prevista</label>
+                            <input type="datetime-local" id="dataDevolucao" class="form-control"
+                                   onchange="periodoMudou()">
+                        </div>
+                    </div>
+
                     <!-- ── VEÍCULO ── -->
                     <h6 class="fw-semibold mb-2">Veículo</h6>
                     <div class="mb-3">
                         <input type="text" id="buscaVeiculo" class="form-control mb-2"
                                placeholder="Filtrar por marca, modelo, ano ou placa..."
                                oninput="filtrarVeiculosNoSelect()">
-                        <select id="veiculoId" class="form-select" size="4"></select>
-                        <small class="text-muted">Apenas veículos disponíveis são listados.</small>
+                        <select id="veiculoId" class="form-select" size="4"
+                                onchange="atualizarValor()"></select>
+                        <small class="text-muted">Apenas veículos livres no período escolhido são listados.</small>
+                        <div id="valorLocacao" class="alert alert-info py-2 mt-2 d-none"></div>
                     </div>
 
                     <hr>
@@ -206,20 +225,6 @@
                         </div>
                     </div>
 
-                    <hr>
-
-                    <!-- ── DATAS ── -->
-                    <h6 class="fw-semibold mb-2">Período</h6>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label">Data início</label>
-                            <input type="datetime-local" id="dataInicio" class="form-control">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Devolução prevista</label>
-                            <input type="datetime-local" id="dataDevolucao" class="form-control">
-                        </div>
-                    </div>
                 </div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -246,6 +251,7 @@
         let veiculosDisponiveis = [];
         let filtroAtual = '';
         let clienteSelecionado = null; // dados do cliente ao buscar
+        const paginacao = criarPaginacao('paginacao', () => renderizarTabela());
         let modoCliente = 'buscar'; // 'buscar' | 'novo'
 
         // ── TABELA ──
@@ -275,11 +281,11 @@
                 : locacoesOriginais;
 
             if (!lista.length) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">Nenhuma locação encontrada.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-muted">Nenhuma locação encontrada.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = lista.map(l => {
+            tbody.innerHTML = paginacao.aplicar(lista).map(l => {
                 const podeAgir = l.status === 'EmAndamento';
                 const podeCancelar = isAdmin && (l.status === 'EmAndamento' || l.status === 'Pendente');
                 const acoes = podeAgir
@@ -290,14 +296,16 @@
                     ? `<button class="btn btn-sm btn-outline-danger" onclick="excluir(${l.id})">Excluir</button>` : '';
 
                 return `<tr>
-                    <td><strong>${l.nomeCliente}</strong><br>
+                    <td><strong>${escaparTexto(capitalizar(l.nomeCliente))}</strong><br>
                         <small class="text-muted">${l.cpfCliente}</small></td>
-                    <td>${l.veiculo}</td>
-                    <td>${l.placaVeiculo}</td>
-                    <td>${l.registradoPor}</td>
+                    <td>${escaparTexto(capitalizar(l.veiculo))}</td>
+                    <td>${escaparTexto(placaMaiuscula(l.placaVeiculo))}</td>
+                    <td>${escaparTexto(capitalizar(l.registradoPor))}</td>
                     <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
                     <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
                     <td>${badgeStatus[l.status] || l.status}</td>
+                    <td>R$ ${Number(l.valorTotal ?? 0).toFixed(2)}<br>
+                        <small class="text-muted">${l.diarias ?? ''} diária(s)</small></td>
                     <td class="text-end">${acoes}${cancelar}${excluir}</td>
                 </tr>`;
             }).join('');
@@ -305,10 +313,37 @@
 
         // ── VEÍCULOS ──
         async function carregarVeiculosDisponiveis() {
-            const res = await fetchWithAuth(`${API}/veiculos?status=Disponivel`);
+            const inicio = document.getElementById('dataInicio').value;
+            const fim = document.getElementById('dataDevolucao').value;
+            const url = inicio && fim
+                ? `${API}/veiculos/disponiveis?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}`
+                : `${API}/veiculos?status=Disponivel`;
+            const res = await fetchWithAuth(url);
             if (!res) return;
             veiculosDisponiveis = await res.json();
             filtrarVeiculosNoSelect();
+        }
+
+        function periodoMudou() {
+            carregarVeiculosDisponiveis();
+        }
+
+        function atualizarValor() {
+            const caixaValor = document.getElementById('valorLocacao');
+            const veiculoId = document.getElementById('veiculoId').value;
+            const veiculo = veiculosDisponiveis.find(v => String(v.id) === String(veiculoId));
+            const inicio = new Date(document.getElementById('dataInicio').value);
+            const fim = new Date(document.getElementById('dataDevolucao').value);
+            if (!veiculo || isNaN(inicio) || isNaN(fim) || fim <= inicio) {
+                caixaValor.classList.add('d-none');
+                return;
+            }
+            const diarias = Math.max(1, Math.ceil((fim - inicio) / 86400000));
+            const total = diarias * Number(veiculo.valorDiaria ?? 0);
+            caixaValor.textContent =
+                `Valor da locação: R$ ${total.toFixed(2)} ` +
+                `(${diarias} diária(s) x R$ ${Number(veiculo.valorDiaria ?? 0).toFixed(2)})`;
+            caixaValor.classList.remove('d-none');
         }
 
         function filtrarVeiculosNoSelect() {
@@ -321,12 +356,13 @@
                 v.placa.toLowerCase().includes(termo));
 
             sel.innerHTML = lista.length
-                ? lista.map(v => `<option value="${v.id}">${v.marca} ${v.modelo} (${v.ano}) - ${v.placa}</option>`).join('')
-                : '<option disabled>Nenhum veículo encontrado</option>';
+                ? lista.map(v => `<option value="${v.id}">${capitalizar(v.marca)} ${capitalizar(v.modelo)} (${v.ano}) - ${placaMaiuscula(v.placa)} - R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}/dia</option>`).join('')
+                : '<option disabled>Nenhum veículo livre no período</option>';
 
             const desejado = new URLSearchParams(window.location.search).get('veiculoId');
             if (desejado && lista.some(v => String(v.id) === desejado)) sel.value = desejado;
             else if (lista.length) sel.selectedIndex = 0;
+            atualizarValor();
         }
 
         // ── ABAS CLIENTE ──
@@ -479,12 +515,6 @@
 
             bootstrap.Modal.getInstance(document.getElementById('modalNovaLocacao')).hide();
             carregarLocacoes();
-
-        // Vindo da recomendação de IA no dashboard: abre a nova locação
-        // com o veículo recomendado já selecionado (confirmação continua humana).
-        if (new URLSearchParams(window.location.search).get('veiculoId')) {
-            new bootstrap.Modal(document.getElementById('modalNovaLocacao')).show();
-        }
         }
 
         function mostrarAlerta(msg) {
@@ -536,10 +566,17 @@
             document.getElementById('abaClienteBuscar').classList.remove('d-none');
             document.getElementById('abaClienteNovo').classList.add('d-none');
 
-            // Data atual
+            // Período: datas vindas da recomendação ou hoje + 1 dia.
+            const params = new URLSearchParams(window.location.search);
             const agora = new Date();
             agora.setMinutes(agora.getMinutes() - agora.getTimezoneOffset());
-            document.getElementById('dataInicio').value = agora.toISOString().slice(0, 16);
+            document.getElementById('dataInicio').value =
+                params.get('inicio') ? params.get('inicio') + 'T09:00'
+                                     : agora.toISOString().slice(0, 16);
+            const devolucao = new Date(agora.getTime() + 86400000);
+            document.getElementById('dataDevolucao').value =
+                params.get('devolucao') ? params.get('devolucao') + 'T09:00'
+                                        : devolucao.toISOString().slice(0, 16);
 
             carregarVeiculosDisponiveis();
         });
@@ -555,9 +592,10 @@
 
         carregarLocacoes();
 
-        // Vindo da recomendação de IA no dashboard: abre a nova locação
-        // com o veículo recomendado já selecionado (confirmação continua humana).
-        if (new URLSearchParams(window.location.search).get('veiculoId')) {
+        // Vindo da recomendação de IA ou do dashboard (?novo=1): abre a
+        // nova locação (confirmação continua humana).
+        const paramsUrl = new URLSearchParams(window.location.search);
+        if (paramsUrl.get('veiculoId') || paramsUrl.get('novo')) {
             new bootstrap.Modal(document.getElementById('modalNovaLocacao')).show();
         }
     </script>

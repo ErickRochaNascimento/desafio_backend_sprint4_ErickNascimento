@@ -50,15 +50,17 @@
                             <th>Câmbio</th>
                             <th>Diária</th>
                             <th>Status</th>
+                            <th>Última edição</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody id="tabela">
-                        <tr><td colspan="11" class="text-center py-4 text-muted">Carregando...</td></tr>
+                        <tr><td colspan="12" class="text-center py-4 text-muted">Carregando...</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
+        <div id="paginacao"></div>
     </div>
 
     <!-- Modal cadastro/edição -->
@@ -151,6 +153,7 @@
         };
 
         let veiculosCache = [];
+        const paginacao = criarPaginacao('paginacao', () => renderTabela(veiculosCache));
 
         async function carregarVeiculos(status = '') {
             const url = status ? `${API}/veiculos?status=${status}` : `${API}/veiculos`;
@@ -166,11 +169,11 @@
             const isAdmin = getPerfil() === 'Administrador';
 
             if (!data.length) {
-                tbody.innerHTML = `<tr><td colspan="11" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="12" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
                 return;
             }
 
-            tbody.innerHTML = data.map(v => {
+            tbody.innerHTML = paginacao.aplicar(data).map(v => {
                 let botoesManutencao = '';
                 if (v.status === 'Disponivel') {
                     botoesManutencao = `
@@ -188,16 +191,19 @@
 
                 return `
                         <tr>
-                            <td><strong>${v.placa}</strong></td>
-                            <td>${v.modelo}</td>
-                            <td>${v.marca}</td>
+                            <td><strong>${escaparTexto(placaMaiuscula(v.placa))}</strong></td>
+                            <td>${escaparTexto(capitalizar(v.modelo))}</td>
+                            <td>${escaparTexto(capitalizar(v.marca))}</td>
                             <td>${v.ano}</td>
-                            <td>${v.cor}</td>
-                            <td>${v.categoria ?? 'Economico'}</td>
+                            <td>${escaparTexto(capitalizar(v.cor))}</td>
+                            <td>${escaparTexto(capitalizar(v.categoria ?? 'Economico'))}</td>
                             <td>${v.lugares ?? 5}</td>
-                            <td>${v.cambio ?? 'Manual'}</td>
+                            <td>${escaparTexto(capitalizar(v.cambio ?? 'Manual'))}</td>
                             <td>R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}</td>
                             <td>${badgeStatus[v.status] || v.status}</td>
+                            <td>${v.ultimoEditorNome
+                                ? `${escaparTexto(capitalizar(v.ultimoEditorNome))}<br><small class="text-muted">${v.editadoEm ? new Date(v.editadoEm).toLocaleDateString('pt-BR') : ''}</small>`
+                                : '<span class="text-muted">—</span>'}</td>
                             <td class="text-end">
                                 ${botoesManutencao}
                                 <button class="btn btn-sm btn-outline-secondary me-1"
@@ -360,7 +366,18 @@
             if (res) renderTabela(await res.json());
         }
 
-        carregarVeiculos();
+        // Vindo do chat (?editarId=) ou do dashboard (?novo=1).
+        async function abrirDaUrl() {
+            await carregarVeiculos();
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('novo')) {
+                abrirModalNovo();
+                new bootstrap.Modal(document.getElementById('modalVeiculo')).show();
+            } else if (params.get('editarId')) {
+                abrirModalEditar(parseInt(params.get('editarId')));
+            }
+        }
+        abrirDaUrl();
     </script>
 </body>
 </html>

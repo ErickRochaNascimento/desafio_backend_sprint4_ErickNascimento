@@ -33,6 +33,23 @@
 
     <div class="container py-4">
 
+        <div class="d-flex justify-content-end mb-3">
+            <div class="dropdown">
+                <button class="btn btn-dark dropdown-toggle" type="button"
+                        data-bs-toggle="dropdown" aria-expanded="false">
+                    + Novo cadastro
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" href="/veiculos.html?novo=1">Veículo</a></li>
+                    <li><a class="dropdown-item" href="/clientes.html?novo=1">Cliente</a></li>
+                    <li><a class="dropdown-item" href="/locacoes.html?novo=1">Locação</a></li>
+                    <li id="novoFuncionarioItem" class="d-none">
+                        <a class="dropdown-item" href="/funcionarios.html?novo=1">Funcionário</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
         <!-- Cards gerais -->
         <div class="row g-3 mb-5">
             <div class="col-6 col-md-3">
@@ -122,6 +139,14 @@
                             </select>
                         </div>
                         <div class="col-6">
+                            <label class="form-label small">Data de início</label>
+                            <input type="date" id="recDataInicio" class="form-control">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Devolução prevista</label>
+                            <input type="date" id="recDataDevolucao" class="form-control">
+                        </div>
+                        <div class="col-6">
                             <label class="form-label small">Orçamento da diária (R$)</label>
                             <input type="number" id="recOrcamento" class="form-control" value="0" min="0" step="10">
                         </div>
@@ -171,6 +196,10 @@
         }
 
         carregarDashboard();
+        if (getPerfil() === 'Administrador')
+            document.getElementById('novoFuncionarioItem').classList.remove('d-none');
+        document.getElementById('recDataInicio').value =
+            new Date().toISOString().slice(0, 10);
 
         // Lugares da recomendação: só valores que existem no banco.
         async function carregarLugares() {
@@ -201,7 +230,9 @@
                 cambio: document.getElementById('recCambio').value || null,
                 categoria: document.getElementById('recCategoria').value || null,
                 uso: document.getElementById('recUso').value || null,
-                orcamentoDiaria: parseFloat(document.getElementById('recOrcamento').value) || 0
+                orcamentoDiaria: parseFloat(document.getElementById('recOrcamento').value) || 0,
+                dataInicio: document.getElementById('recDataInicio').value || null,
+                dataDevolucaoPrevista: document.getElementById('recDataDevolucao').value || null
             };
             try {
                 const res = await fetchWithAuth(`${API}/ia/recomendar`, {
@@ -212,12 +243,12 @@
                 const data = await res.json();
                 const cards = (data.veiculos || []).map(v => `
                     <div class="border rounded p-2 mb-2">
-                        <strong>${escaparHtml(v.marca)} ${escaparHtml(v.modelo)} ${v.ano}</strong>
+                        <strong>${escaparHtml(capitalizar(v.marca))} ${escaparHtml(capitalizar(v.modelo))} ${v.ano}</strong>
                         <span class="badge bg-dark">${v.pontuacao}/100 pontos</span><br>
-                        <small class="text-muted">Placa ${escaparHtml(v.placa)} | ${escaparHtml(v.categoria)} | ${v.lugares} lugares |
-                        câmbio ${escaparHtml(v.cambio)} | diária R$ ${Number(v.valorDiaria).toFixed(2)} |
+                        <small class="text-muted">Placa ${escaparHtml(placaMaiuscula(v.placa))} | ${escaparHtml(capitalizar(v.categoria))} | ${v.lugares} lugares |
+                        câmbio ${escaparHtml(capitalizar(v.cambio))} | diária R$ ${Number(v.valorDiaria).toFixed(2)} |
                         consumo ${Number(v.consumoKmLitro).toFixed(1)} km/l</small><br>
-                        <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}">Usar este veículo</a>
+                        <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}&inicio=${body.dataInicio || ''}&devolucao=${body.dataDevolucaoPrevista || ''}">Usar este veículo</a>
                     </div>`).join('');
                 const aviso = data.aproximado
                     ? '<div class="alert alert-warning py-2">Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos.</div>'

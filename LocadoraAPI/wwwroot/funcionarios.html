@@ -45,6 +45,35 @@
                 </table>
             </div>
         </div>
+        <div id="paginacao"></div>
+    </div>
+
+    <!-- Modal Editar Funcionário -->
+    <div class="modal fade" id="modalEditarFuncionario" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Editar Funcionário</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="alertaEditar" class="alert d-none"></div>
+                    <input type="hidden" id="editarId">
+                    <div class="mb-3">
+                        <label class="form-label">Nome completo</label>
+                        <input type="text" id="editarNome" class="form-control">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">E-mail</label>
+                        <input type="email" id="editarEmail" class="form-control">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button class="btn btn-dark" onclick="salvarFuncionario()">Salvar</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Modal Novo Funcionário -->
@@ -110,22 +139,34 @@
         }
         checkMestre();
 
+        let funcionariosCache = [];
+        const paginacao = criarPaginacao('paginacao', () => renderFuncionarios());
+
         async function carregarFuncionarios() {
             const res = await fetchWithAuth(`${API}/usuarios`);
             if (!res) return;
-            const data = await res.json();
+            funcionariosCache = await res.json();
+            renderFuncionarios();
+            abrirDaUrl();
+        }
+
+        function renderFuncionarios() {
+            const termo = document.getElementById('buscaFuncionario').value.toLowerCase();
+            const data = funcionariosCache.filter(f =>
+                !termo || f.nome.toLowerCase().includes(termo) || f.cpf.includes(termo));
             const tbody = document.getElementById('tabelaFuncionarios');
 
             if (!data.length) {
                 tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Nenhum usuário cadastrado.</td></tr>`;
+                paginacao.aplicar([]);
                 return;
             }
 
-            tbody.innerHTML = data.map(f => `
+            tbody.innerHTML = paginacao.aplicar(data).map(f => `
                     <tr>
-                        <td>${f.nome}</td>
+                        <td>${escaparTexto(capitalizar(f.nome))}</td>
                         <td>${f.cpf}</td>
-                        <td>${f.email}</td>
+                        <td>${escaparTexto(f.email)}</td>
                         <td>
                             <span class="badge ${f.perfil === 'Administrador' ? 'bg-danger' : 'bg-info'}">
                                 ${f.perfil}
@@ -137,7 +178,10 @@
                     : '<span class="badge bg-success">Concluído</span>'}
                         </td>
                         <td>${new Date(f.criadoEm).toLocaleDateString('pt-BR')}</td>
-                        <td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-secondary me-1" onclick="abrirEditarFuncionario(${f.id})">
+                                Editar
+                            </button>
                             <button class="btn btn-sm btn-outline-danger" onclick="excluirFuncionario(${f.id}, '${f.nome}')">
                                 Excluir
                             </button>
@@ -209,11 +253,56 @@
         }
 
         function filtrarFuncionarios() {
-            const termo = document.getElementById('buscaFuncionario').value.toLowerCase();
-            document.querySelectorAll('#tabelaFuncionarios tr').forEach(linha => {
-                linha.style.display =
-                    linha.textContent.toLowerCase().includes(termo) ? '' : 'none';
+            paginacao.reiniciar();
+            renderFuncionarios();
+        }
+
+        function abrirEditarFuncionario(id) {
+            const f = funcionariosCache.find(x => x.id === id);
+            if (!f) return;
+            document.getElementById('editarId').value = f.id;
+            document.getElementById('editarNome').value = f.nome;
+            document.getElementById('editarEmail').value = f.email;
+            document.getElementById('alertaEditar').classList.add('d-none');
+            new bootstrap.Modal(document.getElementById('modalEditarFuncionario')).show();
+        }
+
+        async function salvarFuncionario() {
+            const id = document.getElementById('editarId').value;
+            const nome = document.getElementById('editarNome').value.trim();
+            const email = document.getElementById('editarEmail').value.trim();
+            const alerta = document.getElementById('alertaEditar');
+            if (!nome || !email) {
+                alerta.textContent = 'Preencha nome e e-mail.';
+                alerta.className = 'alert alert-danger';
+                return;
+            }
+            const res = await fetchWithAuth(`${API}/usuarios/${id}`, {
+                method: 'PUT', body: JSON.stringify({ nome, email })
             });
+            if (!res) return;
+            if (!res.ok) {
+                const data = await res.json();
+                alerta.textContent = data.mensagem || 'Erro ao salvar funcionário.';
+                alerta.className = 'alert alert-danger';
+                return;
+            }
+            bootstrap.Modal.getInstance(document.getElementById('modalEditarFuncionario')).hide();
+            carregarFuncionarios();
+        }
+
+        // Vindo do chat (?editarId=) ou do dashboard (?novo=1).
+        let urlAberta = false;
+        function abrirDaUrl() {
+            if (urlAberta) return;
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('novo')) {
+                urlAberta = true;
+                new bootstrap.Modal(document.getElementById('modalNovoFuncionario')).show();
+            } else if (params.get('editarId')) {
+                urlAberta = true;
+                abrirEditarFuncionario(parseInt(params.get('editarId')));
+            }
         }
 
         carregarFuncionarios();
