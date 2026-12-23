@@ -43,8 +43,8 @@ public static class RecomendacaoPontuacao
         if (!string.IsNullOrWhiteSpace(c.Cambio))
         {
             if (string.Equals(v.Cambio, c.Cambio, StringComparison.OrdinalIgnoreCase))
-            { pontos += 15; motivos.Add($"câmbio {v.Cambio.ToLowerInvariant()} como pedido"); }
-            else motivos.Add($"câmbio {v.Cambio.ToLowerInvariant()} (diferente do pedido)");
+            { pontos += 15; motivos.Add($"câmbio {RotuloCambio(v.Cambio)} como pedido"); }
+            else motivos.Add($"câmbio {RotuloCambio(v.Cambio)} (diferente do pedido)");
         }
         else { pontos += 7; }
 
@@ -61,8 +61,8 @@ public static class RecomendacaoPontuacao
         {
             if (string.Equals(v.Categoria, categoriaDesejada, StringComparison.OrdinalIgnoreCase)
                 || (categoriaDesejada == "Intermediario" && v.Categoria == "SUV"))
-            { pontos += 15; motivos.Add($"categoria {v.Categoria} adequada ao uso"); }
-            else motivos.Add($"categoria {v.Categoria}");
+            { pontos += 15; motivos.Add($"categoria {RotuloCategoria(v.Categoria)} adequada ao uso"); }
+            else motivos.Add($"categoria {RotuloCategoria(v.Categoria)}");
         }
         else { pontos += 7; }
 
@@ -103,11 +103,25 @@ public static class RecomendacaoPontuacao
         return (Math.Clamp(pontos, 0, 100), motivos);
     }
 
+    // Atributos sempre capitalizados na exibição.
     public static string RotuloMotorizacao(string? motorizacao)
         => motorizacao switch
         {
-            "Hibrido" => "híbrido",
-            "Eletrico" => "elétrico",
-            _ => "combustão"
+            "Hibrido" => "Híbrido",
+            "Eletrico" => "Elétrico",
+            _ => "Combustão"
+        };
+
+    public static string RotuloCambio(string? cambio)
+        => string.Equals(cambio, "Automatico", StringComparison.OrdinalIgnoreCase)
+            ? "Automático" : "Manual";
+
+    public static string RotuloCategoria(string? categoria)
+        => categoria switch
+        {
+            "Economico" => "Econômico",
+            "Intermediario" => "Intermediário",
+            "Utilitario" => "Utilitário",
+            _ => "SUV"
         };
 }

@@ -54,7 +54,7 @@ var (pontosCombustao, _) = RecomendacaoPontuacao.Pontuar(economico, criteriosEle
 Verificar("elétrico pontua mais quando o tipo pedido é elétrico",
     pontosEletrico > pontosCombustao && pontosEletrico <= 100);
 Verificar("motivos citam a motorização pedida",
-    motivosEletrico.Any(m => m.Contains("elétrico")));
+    motivosEletrico.Any(m => m.Contains("Elétrico")));
 var criteriosHibrido = new CriteriosRecomendacao(7, "Automatico", null, "viagem", 400m, "Hibrido");
 var (pontosSuvHibrido, _) = RecomendacaoPontuacao.Pontuar(suv, criteriosHibrido);
 Verificar("híbrido pontua mais quando o tipo pedido é híbrido",

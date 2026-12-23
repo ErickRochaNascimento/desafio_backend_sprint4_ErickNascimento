@@ -435,19 +435,21 @@ async function excluirComSenha(url, mensagem) {
         cadastro = null;
         sessionStorage.removeItem(CHAVE_SESSAO);
         caixa.innerHTML = '';
+        entrada.value = '';
         boasVindas();
+        entrada.focus();
     });
 
     // ── Cadastro guiado de veículo pelo chat ──
     const CAMPOS = [
-        { chave: 'marca', rotulo: 'Marca', pergunta: 'Qual é a marca do veículo? (ex.: Fiat)', validar: v => v.trim().length > 0 },
-        { chave: 'modelo', rotulo: 'Modelo', pergunta: 'Qual é o modelo? (ex.: Mobi)', validar: v => v.trim().length > 0 },
+        { chave: 'marca', rotulo: 'Marca', pergunta: 'Qual é a marca do veículo? (ex.: Fiat)', validar: v => v.trim().length > 0, converter: capitalizarTexto },
+        { chave: 'modelo', rotulo: 'Modelo', pergunta: 'Qual é o modelo? (ex.: Mobi)', validar: v => v.trim().length > 0, converter: capitalizarTexto },
         { chave: 'ano', rotulo: 'Ano', pergunta: 'Qual é o ano? (ex.: 2024)',
           validar: v => /^\d{4}$/.test(v) && +v >= 1990 && +v <= 2035, converter: v => parseInt(v) },
         { chave: 'placa', rotulo: 'Placa', pergunta: 'Qual é a placa? (ex.: ABC1D23)',
           validar: v => /^[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}$/.test(v.trim()),
           converter: v => v.trim().toUpperCase().replace('-', '') },
-        { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?', validar: v => v.trim().length > 0 },
+        { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?', validar: v => v.trim().length > 0, converter: capitalizarTexto },
         { chave: 'categoria', rotulo: 'Categoria',
           pergunta: 'Qual é a categoria? Economico, Intermediario, SUV ou Utilitario',
           validar: v => ['economico', 'intermediario', 'suv', 'utilitario'].includes(normalizarBusca(v)),
@@ -469,12 +471,138 @@ async function excluirComSenha(url, mensagem) {
           converter: v => parseFloat(v.replace(',', '.')) }
     ];
 
+    // Atributo capitalizado na exibição e na gravação (Branco, Fiat);
+    // modelo com número (HB20) fica em maiúsculas.
+    function capitalizarTexto(texto) {
+        return String(texto ?? '').trim().split(/\s+/).filter(Boolean)
+            .map(p => /\d/.test(p) ? p.toUpperCase()
+                : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+            .join(' ');
+    }
+    const ROTULOS_EXIBICAO = { Economico: 'Econômico', Intermediario: 'Intermediário',
+        Utilitario: 'Utilitário', Automatico: 'Automático', Hibrido: 'Híbrido',
+        Eletrico: 'Elétrico', Combustao: 'Combustão' };
+    function exibirValor(valor) { return ROTULOS_EXIBICAO[valor] || valor; }
+
     function iniciarCadastro() {
-        cadastro = { passo: 0, dados: {}, editando: null, aguardandoConfirmacao: false };
-        const el = bolha('Vamos cadastrar um veículo. Responda uma pergunta por vez; ' +
-              'escreva "voltar" para corrigir a resposta anterior ou "cancelar" para desistir.\n' +
+        cadastro = { modo: 'escolha', passo: 0, dados: {}, editando: null,
+                     aguardandoConfirmacao: false, aguardandoMensagem: false, faltantes: [] };
+        const el = bolha('Vamos cadastrar um veículo. Como você prefere?\n' +
+              'Uma mensagem só: manda todas as informações de uma vez.\n' +
+              'Passo a passo: uma pergunta por vez, com "voltar" para corrigir.', false);
+        const botoes = document.createElement('div');
+        botoes.className = 'mt-2 d-flex flex-wrap gap-2';
+        botoes.innerHTML =
+            '<button type="button" class="btn btn-sm btn-dark" data-acao="mensagem">Uma mensagem só</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-dark" data-acao="passo">Passo a passo</button>' +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" data-acao="cancelar">Cancelar</button>';
+        el.appendChild(botoes);
+        caixa.scrollTop = caixa.scrollHeight;
+        botoes.querySelectorAll('button').forEach(btn =>
+            btn.addEventListener('click', async () => {
+                botoes.remove();
+                await responderCadastro(btn.dataset.acao);
+            }));
+    }
+
+    function iniciarPassoAPasso() {
+        cadastro.modo = 'passo';
+        cadastro.passo = 0;
+        const el = bolha('Responda uma pergunta por vez; escreva "voltar" para ' +
+              'corrigir a resposta anterior ou "cancelar" para desistir.\n' +
               CAMPOS[0].pergunta, false);
         botoesCadastro(el);
+    }
+
+    function iniciarMensagemUnica() {
+        cadastro.modo = 'mensagem';
+        cadastro.aguardandoMensagem = true;
+        const el = bolha('Pode mandar tudo em uma mensagem só, com ou sem rótulos. Exemplo:\n' +
+              'Fiat, Mobi, 2024, ABC1D23, Branco, Econômico, 5 lugares, Manual, ' +
+              'Combustão, diária 119,90, consumo 14,5\n' +
+              'Se faltar algo ou algum valor estiver inválido, pergunto só esse campo. ' +
+              'Escreva "cancelar" para desistir.', false);
+        botoesCadastro(el);
+    }
+
+    // Leitura local e determinística da mensagem única (nada vai ao
+    // modelo): aceita rótulos (marca: Fiat; modelo: Mobi) ou texto
+    // livre separado por vírgulas. Devolve os valores crus por campo;
+    // validação/conversão são as mesmas do passo a passo.
+    function extrairVeiculoMensagem(texto) {
+        const bruto = {};
+        const rotulos = { marca: 'marca', modelo: 'modelo', ano: 'ano', placa: 'placa',
+            cor: 'cor', categoria: 'categoria', lugares: 'lugares', cambio: 'cambio',
+            motorizacao: 'motorizacao', diaria: 'valorDiaria', valor: 'valorDiaria',
+            consumo: 'consumoKmLitro' };
+        const comRotulo = [...texto.matchAll(
+            /(marca|modelo|ano|placa|cor|categoria|lugares|c[aâ]mbio|motoriza[cç][aã]o|di[aá]ria|valor|consumo)\s*[:=]\s*([^;,|\n]+)/gi)];
+        if (comRotulo.length >= 3) {
+            comRotulo.forEach(m => {
+                const chave = rotulos[normalizarBusca(m[1])];
+                if (chave) bruto[chave] = m[2].trim();
+            });
+            return bruto;
+        }
+        let resto = ' ' + texto + ' ';
+        const pegar = (regex, chave) => {
+            const m = resto.match(regex);
+            if (m) { bruto[chave] = (m[1] ?? m[0]).trim(); resto = resto.replace(m[0], ' '); }
+        };
+        pegar(/[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/, 'placa');
+        pegar(/\b(19\d{2}|20[0-3]\d)\b/, 'ano');
+        pegar(/\b(econ[oô]mico|intermedi[aá]rio|suv|utilit[aá]rio)\b/i, 'categoria');
+        pegar(/\b(manual|autom[aá]tico)\b/i, 'cambio');
+        pegar(/\b(h[ií]brido|el[eé]trico|combust[aã]o)\b/i, 'motorizacao');
+        pegar(/(\d+)\s*lugares?\b/i, 'lugares');
+        pegar(/(?:di[aá]ria|valor|r\$)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'valorDiaria');
+        pegar(/consumo\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'consumoKmLitro');
+        // Números decimais restantes, na ordem: diária e consumo.
+        const decimais = [...resto.matchAll(/\d+[.,]\d+/g)].map(m => m[0]);
+        if (!bruto.valorDiaria && decimais.length) bruto.valorDiaria = decimais.shift();
+        if (!bruto.consumoKmLitro && decimais.length) bruto.consumoKmLitro = decimais.shift();
+        if (!bruto.lugares) pegar(/\b([1-9]|1\d|20)\b/, 'lugares');
+        // O que sobrou em texto: marca, modelo e cor.
+        const segmentos = resto.split(/[,;|]/).map(t => t.trim()).filter(t =>
+            t && !/^\d+([.,]\d+)?$/.test(t) && !/^(km\/l|lugares?|r\$)$/i.test(t));
+        const palavras = segmentos.flatMap(t => t.split(/\s+/)).filter(Boolean);
+        if (segmentos.length >= 3) {
+            bruto.marca = segmentos[0];
+            bruto.modelo = segmentos[1];
+            bruto.cor = segmentos[segmentos.length - 1];
+        } else if (palavras.length >= 3) {
+            bruto.marca = palavras[0];
+            bruto.modelo = palavras[1];
+            bruto.cor = palavras.slice(2).join(' ');
+        } else if (palavras.length === 2) {
+            bruto.marca = palavras[0];
+            bruto.modelo = palavras[1];
+        } else if (palavras.length === 1) {
+            bruto.marca = palavras[0];
+        }
+        return bruto;
+    }
+
+    function camposFaltantes() {
+        return CAMPOS.map((c, i) => i)
+            .filter(i => cadastro.dados[CAMPOS[i].chave] === undefined);
+    }
+
+    function processarMensagemUnica(texto) {
+        cadastro.aguardandoMensagem = false;
+        const bruto = extrairVeiculoMensagem(texto);
+        CAMPOS.forEach(campo => {
+            const valor = bruto[campo.chave];
+            if (valor !== undefined && (!campo.validar || campo.validar(String(valor))))
+                cadastro.dados[campo.chave] = campo.converter
+                    ? campo.converter(String(valor)) : String(valor).trim();
+        });
+        cadastro.faltantes = camposFaltantes();
+        if (cadastro.faltantes.length === 0) { mostrarResumoCadastro(); return; }
+        const nomes = cadastro.faltantes.map(i => CAMPOS[i].rotulo).join(', ');
+        bolha('Recebi a maior parte. Falta confirmar: ' + nomes + '.', false);
+        cadastro.passo = cadastro.faltantes[0];
+        perguntarCampo(cadastro.passo);
     }
 
     // Botões Voltar/Cancelar em cada etapa da coleta (o comando
@@ -484,7 +612,7 @@ async function excluirComSenha(url, mensagem) {
         const botoes = document.createElement('div');
         botoes.className = 'mt-2 d-flex gap-2';
         botoes.innerHTML =
-            (cadastro.passo > 0 || cadastro.editando
+            ((cadastro.modo === 'passo' && cadastro.passo > 0) || cadastro.editando !== null
                 ? '<button type="button" class="btn btn-sm btn-outline-dark" data-acao="voltar">Voltar</button>' : '') +
             '<button type="button" class="btn btn-sm btn-outline-secondary" data-acao="cancelar">Cancelar</button>';
         el.appendChild(botoes);
@@ -500,7 +628,7 @@ async function excluirComSenha(url, mensagem) {
         const campo = CAMPOS[indice];
         const atual = cadastro.dados[campo.chave];
         const el = bolha(campo.pergunta +
-            (atual !== undefined ? ` (atual: ${atual})` : ''), false);
+            (atual !== undefined ? ` (atual: ${exibirValor(atual)})` : ''), false);
         botoesCadastro(el);
     }
 
@@ -508,7 +636,7 @@ async function excluirComSenha(url, mensagem) {
         cadastro.aguardandoConfirmacao = true;
         cadastro.editando = null;
         const d = cadastro.dados;
-        const resumo = CAMPOS.map(c => `${c.rotulo}: ${d[c.chave]}`).join('\n');
+        const resumo = CAMPOS.map(c => `${c.rotulo}: ${exibirValor(d[c.chave])}`).join('\n');
         const el = bolha('Confira os dados do veículo:\n' + resumo +
             '\nNada foi gravado ainda: confirme para salvar ou edite algum campo.', false);
         const botoes = document.createElement('div');
@@ -567,7 +695,7 @@ async function excluirComSenha(url, mensagem) {
             if (res && res.ok) {
                 const v = await res.json();
                 bolha(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
-                      `status ${v.status}. Ele já aparece na tela de veículos.`, false);
+                      `status ${capitalizarTexto(v.status)}. Ele já aparece na tela de veículos.`, false);
             } else {
                 let mensagem = 'Não foi possível cadastrar o veículo.';
                 try { const erro = await res.json(); if (erro.mensagem) mensagem = erro.mensagem; } catch (e) { }
@@ -585,6 +713,20 @@ async function excluirComSenha(url, mensagem) {
             bolha('Cadastro cancelado. Nada foi gravado.', false);
             return;
         }
+        if (cadastro.modo === 'escolha') {
+            if (['mensagem', 'uma mensagem', 'uma mensagem so', '1'].includes(comando))
+                iniciarMensagemUnica();
+            else if (['passo', 'passo a passo', '2'].includes(comando))
+                iniciarPassoAPasso();
+            else
+                bolha('Escolha "Uma mensagem só" ou "Passo a passo" nos botões acima, ' +
+                      'ou escreva "cancelar".', false);
+            return;
+        }
+        if (cadastro.aguardandoMensagem) {
+            processarMensagemUnica(texto);
+            return;
+        }
         if (comando === 'voltar') {
             if (cadastro.aguardandoConfirmacao) {
                 cadastro.aguardandoConfirmacao = false;
@@ -592,6 +734,11 @@ async function excluirComSenha(url, mensagem) {
                 perguntarCampo(cadastro.passo);
             } else if (cadastro.editando !== null) {
                 mostrarResumoCadastro();
+            } else if (cadastro.modo === 'mensagem') {
+                const el = bolha('Nesse modo não dá para voltar campo a campo; ' +
+                      'no resumo você pode editar qualquer campo. ' +
+                      CAMPOS[cadastro.passo].pergunta, false);
+                botoesCadastro(el);
             } else if (cadastro.passo > 0) {
                 cadastro.passo--;
                 perguntarCampo(cadastro.passo);
@@ -629,8 +776,18 @@ async function excluirComSenha(url, mensagem) {
             return;
         }
         cadastro.dados[campo.chave] = campo.converter ? campo.converter(texto) : texto.trim();
+        cadastro.faltantes = camposFaltantes();
         if (cadastro.editando !== null) {
-            mostrarResumoCadastro();
+            cadastro.editando = null;
+            if (cadastro.faltantes.length === 0) { mostrarResumoCadastro(); return; }
+            cadastro.passo = cadastro.faltantes[0];
+            perguntarCampo(cadastro.passo);
+            return;
+        }
+        if (cadastro.modo === 'mensagem') {
+            if (cadastro.faltantes.length === 0) { mostrarResumoCadastro(); return; }
+            cadastro.passo = cadastro.faltantes[0];
+            perguntarCampo(cadastro.passo);
             return;
         }
         cadastro.passo++;

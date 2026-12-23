@@ -109,6 +109,8 @@ public class IaService : IIaService
             "locações), liste os itens pedidos em vez de resumir demais, um item por linha, no formato curto do contexto. " +
             "Quando o contexto trouxer uma linha comecando com 'Cabecalho da resposta:', reproduza o texto depois dos " +
             "dois-pontos como a PRIMEIRA linha da resposta, exatamente como esta, e liste os itens em seguida, " +
+            "sempre com os atributos capitalizados como vêm no contexto (Branco, Econômico, Manual, Combustão, Disponível), " +
+            "sem passar atributo para minúscula nem repetir o mesmo atributo com caixa diferente, " +
             "mantendo a fonte entre colchetes no fim de cada linha de veiculo quando ela vier no contexto. " +
             "Pergunta direta pede resposta direta: se o contexto trouxer um unico veiculo ou registro que responde a " +
             "pergunta, traga so ele, sem listar os demais. Se o contexto disser que uma pessoa foi encontrada, " +

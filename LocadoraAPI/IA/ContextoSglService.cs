@@ -87,14 +87,25 @@ public class ContextoSglService
 
         // Cor ou marca citada (ex.: "quais veiculos brancos tenho?",
         // "quais tenho da chevrolet?"): lista so os que combinam.
-        var coresCitadas = veiculos.Select(v => v.Cor).Distinct()
+        // Deduplica sem diferenciar maiúscula/acento: a frota pode ter a
+        // mesma cor gravada como "branco" e "Branco"; o cabeçalho mostra
+        // uma vez só, capitalizada, e o filtro encontra os dois registros.
+        var coresCitadas = veiculos.Select(v => v.Cor)
+            .GroupBy(cor => Normalizar(cor))
+            .Select(g => g.First())
             .Where(cor => Tokenizar(q).Any(t => t.Length >= 4 &&
                 (Normalizar(cor).StartsWith(t[..Math.Min(5, t.Length)])
                  || t.StartsWith(Normalizar(cor)[..Math.Min(5, Normalizar(cor).Length)]))))
+            .Select(CapitalizarAtributo)
             .ToList();
-        var marcasCitadas = veiculos.Select(v => v.Marca).Distinct()
+        var marcasCitadas = veiculos.Select(v => v.Marca)
+            .GroupBy(marca => Normalizar(marca))
+            .Select(g => g.First())
             .Where(marca => q.Contains(Normalizar(marca)))
+            .Select(CapitalizarAtributo)
             .ToList();
+        var coresCitadasNorm = coresCitadas.Select(Normalizar).ToHashSet();
+        var marcasCitadasNorm = marcasCitadas.Select(Normalizar).ToHashSet();
         // Tipo de motorização citado (ex.: "quais veículos elétricos
         // tenho?", "tem algum híbrido?"): lista só os daquele tipo.
         var tokensPergunta = Tokenizar(q);
@@ -179,7 +190,7 @@ public class ContextoSglService
                 sb.AppendLine(LinhaVeiculo(v) +
                     (veiculosCitados.Count > 1 ? " [Veículos citados]" : string.Empty));
             fontes.Add(veiculosCitados.Count == 1
-                ? $"Veículo {veiculosCitados[0].Placa}"
+                ? $"Veículo {veiculosCitados[0].Placa.ToUpperInvariant()}"
                 : $"Veículos citados ({veiculosCitados.Count})");
             if (veiculosCitados.Count == 1)
             {
@@ -219,7 +230,7 @@ public class ContextoSglService
                 sb.AppendLine(LinhaVeiculo(escolhido));
                 sb.AppendLine("Responda de forma direta, trazendo apenas este veiculo, " +
                               "sem listar os demais disponiveis.");
-                fontes.Add($"Veículo {escolhido.Placa}");
+                fontes.Add($"Veículo {escolhido.Placa.ToUpperInvariant()}");
                 acoes.Add(new AcaoChat("Usar este veículo",
                     $"/locacoes.html?veiculoId={escolhido.Id}"));
             }
@@ -232,8 +243,8 @@ public class ContextoSglService
         else if (querCorOuMarca)
         {
             var filtrados = veiculos
-                .Where(v => coresCitadas.Count == 0 || coresCitadas.Contains(v.Cor))
-                .Where(v => marcasCitadas.Count == 0 || marcasCitadas.Contains(v.Marca))
+                .Where(v => coresCitadasNorm.Count == 0 || coresCitadasNorm.Contains(Normalizar(v.Cor)))
+                .Where(v => marcasCitadasNorm.Count == 0 || marcasCitadasNorm.Contains(Normalizar(v.Marca)))
                 .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
                 .ToList();
             var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas)
@@ -278,7 +289,7 @@ public class ContextoSglService
             foreach (var v in manutencao.Take(20))
                 sb.AppendLine(LinhaVeiculo(v) + " [Veículos em manutenção]");
             if (manutencao.Count == 1)
-                fontes.Add($"Veículo {manutencao[0].Placa}");
+                fontes.Add($"Veículo {manutencao[0].Placa.ToUpperInvariant()}");
             else if (manutencao.Count > 1)
                 fontes.Add($"Veículos em manutenção ({manutencao.Count})");
         }
@@ -300,7 +311,7 @@ public class ContextoSglService
             sb.AppendLine($"Cabecalho da resposta: Encontrei {clientes.Count} clientes com locações registradas, " +
                           $"{clientes.Count(c => c.Ativas > 0)} em locação:");
             foreach (var c in clientes.Take(30))
-                sb.AppendLine($"- Cliente {c.Nome}: {c.Total} locação(ões), " +
+                sb.AppendLine($"- Cliente {CapitalizarAtributo(c.Nome)}: {c.Total} locação(ões), " +
                               $"{c.Ativas} em andamento, última em {c.Ultima:dd/MM/yyyy}.");
             fontes.Add($"Clientes ({clientes.Count})");
         }
@@ -309,14 +320,14 @@ public class ContextoSglService
         {
             sb.AppendLine($"Cabecalho da resposta: Encontrei {todosUsuarios.Count} funcionários:");
             foreach (var u in todosUsuarios.Take(30))
-                sb.AppendLine($"- {u.Nome} ({u.Perfil}).");
+                sb.AppendLine($"- {CapitalizarAtributo(u.Nome)} ({RotuloPerfil(u.Perfil)}).");
             fontes.Add($"Usuários ({todosUsuarios.Count})");
         }
         else if (usuariosCitados.Count == 1)
         {
             var u = usuariosCitados[0];
             var registradas = todasLocacoes.Where(l => l.UsuarioId == u.Id).ToList();
-            sb.AppendLine($"Funcionario encontrado: {u.Nome} ({u.Perfil}). " +
+            sb.AppendLine($"Funcionario encontrado: {CapitalizarAtributo(u.Nome)} ({RotuloPerfil(u.Perfil)}). " +
                           $"Locacoes registradas por ele: {registradas.Count}.");
             if (registradas.Count > 0)
             {
@@ -325,7 +336,7 @@ public class ContextoSglService
             }
             if (querLocacoesDoFuncionario || Contem(q, "locacao", "locacoes"))
             {
-                sb.AppendLine($"Locacoes feitas pelo funcionario {u.Nome} ({registradas.Count}):");
+                sb.AppendLine($"Locacoes feitas pelo funcionario {CapitalizarAtributo(u.Nome)} ({registradas.Count}):");
                 foreach (var l in registradas.Take(20))
                     sb.AppendLine(LinhaLocacao(l));
                 if (registradas.Count == 0)
@@ -334,7 +345,7 @@ public class ContextoSglService
             sb.AppendLine("A pessoa foi encontrada nos dados: responda com as informacoes " +
                           "acima, sem dizer que nao encontrou. Apresente as principais " +
                           "informacoes e pergunte se o usuario quer mudar algo no cadastro.");
-            fontes.Add($"Funcionário {u.Nome}");
+            fontes.Add($"Funcionário {CapitalizarAtributo(u.Nome)}");
             acoes.Add(new AcaoChat("Editar funcionário",
                 $"/funcionarios.html?editarId={u.Id}"));
         }
@@ -342,7 +353,7 @@ public class ContextoSglService
         {
             sb.AppendLine($"Cabecalho da resposta: Encontrei {usuariosCitados.Count} funcionários com esse nome:");
             foreach (var u in usuariosCitados.Take(10))
-                sb.AppendLine($"- {u.Nome} ({u.Perfil}).");
+                sb.AppendLine($"- {CapitalizarAtributo(u.Nome)} ({RotuloPerfil(u.Perfil)}).");
             sb.AppendLine("Pergunte ao usuário qual dessas pessoas ele quer, " +
                           "listando os nomes acima, sem inventar dados de nenhuma delas.");
             fontes.Add($"Funcionários encontrados ({usuariosCitados.Count})");
@@ -380,7 +391,7 @@ public class ContextoSglService
             if (!quer) return;
             var lista = todasLocacoes.Where(l => l.Status == status).Take(20).ToList();
             var totalStatus = todasLocacoes.Count(l => l.Status == status);
-            sb.AppendLine($"Cabecalho da resposta: Encontrei {totalStatus} {titulo.ToLowerInvariant()}:");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {totalStatus} {titulo}:");
             foreach (var l in lista)
                 sb.AppendLine(LinhaLocacao(l));
             fontes.Add(totalStatus == 1 ? $"Locação #{lista[0].Id}" : $"{titulo} ({totalStatus})");
@@ -412,11 +423,11 @@ public class ContextoSglService
                 var locacoes = todasLocacoes.Where(l => l.NomeCliente == c.Nome).ToList();
                 var ativa = locacoes.FirstOrDefault(l => l.Status == StatusLocacao.EmAndamento);
                 var detalhe = ativa != null
-                    ? $"locação em andamento #{ativa.Id}, veículo {ativa.Veiculo.Marca} " +
-                      $"{ativa.Veiculo.Modelo} (placa {ativa.Veiculo.Placa})"
+                    ? $"locação em andamento #{ativa.Id}, veículo {CapitalizarAtributo(ativa.Veiculo.Marca)} " +
+                      $"{CapitalizarAtributo(ativa.Veiculo.Modelo)} (placa {ativa.Veiculo.Placa.ToUpperInvariant()})"
                     : $"sem locação em andamento, última locação em " +
                       $"{locacoes.Max(l => l.CriadoEm):dd/MM/yyyy}";
-                sb.AppendLine($"- Cliente {c.Nome}: {detalhe}.");
+                sb.AppendLine($"- Cliente {CapitalizarAtributo(c.Nome)}: {detalhe}.");
             }
             sb.AppendLine("Pergunte ao usuário qual dessas pessoas ele quer, " +
                           "listando os nomes acima, sem inventar dados de nenhuma delas.");
@@ -427,7 +438,7 @@ public class ContextoSglService
             var nomeCliente = clientesCitados[0].Nome;
             var todasDoCliente = todasLocacoes.Where(l => l.NomeCliente == nomeCliente).ToList();
             var ativasCliente = todasDoCliente.Count(l => l.Status == StatusLocacao.EmAndamento);
-            sb.AppendLine($"Cliente encontrado: {nomeCliente}. " +
+            sb.AppendLine($"Cliente encontrado: {CapitalizarAtributo(nomeCliente)}. " +
                           $"Total de locacoes: {todasDoCliente.Count}, " +
                           $"em andamento: {ativasCliente}, " +
                           $"ultima locacao em {todasDoCliente.Max(l => l.CriadoEm):dd/MM/yyyy}.");
@@ -492,8 +503,8 @@ public class ContextoSglService
     }
 
     private static string LinhaVeiculo(Veiculo v)
-        => $"- {v.Marca} {v.Modelo} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {v.Cor} | " +
-           $"{v.Categoria} | {v.Lugares} lugares | {v.Cambio} | {RotuloMotorizacao(v.Motorizacao)} | " +
+        => $"- {CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {CapitalizarAtributo(v.Cor)} | " +
+           $"{RotuloCategoria(v.Categoria)} | {v.Lugares} lugares | {RotuloCambio(v.Cambio)} | {RotuloMotorizacao(v.Motorizacao)} | " +
            $"R$ {v.ValorDiaria.ToString("0.00", CultureInfo.InvariantCulture)}/dia | " +
            $"{v.ConsumoKmLitro.ToString("0.0", CultureInfo.InvariantCulture)} km/l | {RotuloStatus(v.Status)}";
 
@@ -513,13 +524,57 @@ public class ContextoSglService
             _ => "Combustão"
         };
 
+    private static string RotuloCategoria(CategoriaVeiculo categoria)
+        => categoria switch
+        {
+            CategoriaVeiculo.Economico => "Econômico",
+            CategoriaVeiculo.Intermediario => "Intermediário",
+            CategoriaVeiculo.Utilitario => "Utilitário",
+            _ => "SUV"
+        };
+
+    private static string RotuloCambio(TipoCambio cambio)
+        => cambio == TipoCambio.Automatico ? "Automático" : "Manual";
+
+    private static string RotuloPerfil(PerfilUsuario perfil)
+        => perfil == PerfilUsuario.Administrador ? "Administrador" : "Funcionário";
+
+    private static string RotuloStatusLocacao(StatusLocacao status)
+        => status switch
+        {
+            StatusLocacao.EmAndamento => "Em Andamento",
+            StatusLocacao.Concluida => "Concluída",
+            StatusLocacao.Cancelada => "Cancelada",
+            StatusLocacao.Manutencao => "Manutenção",
+            _ => "Pendente"
+        };
+
+    // Atributo sempre capitalizado na exibição: "branco" e "BRANCO"
+    // viram "Branco"; siglas e modelos com número (SUV, HB20) ficam
+    // como estão. Só muda a exibição, não o dado gravado.
+    private static string CapitalizarAtributo(string? texto)
+    {
+        if (string.IsNullOrWhiteSpace(texto)) return string.Empty;
+        var siglas = new HashSet<string> { "suv", "bmw", "vw" };
+        return string.Join(" ", texto.Trim()
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(palavra =>
+            {
+                var norm = Normalizar(palavra);
+                if (siglas.Contains(norm)) return norm.ToUpperInvariant();
+                if (palavra.Any(char.IsDigit)) return palavra.ToUpperInvariant();
+                var minuscula = palavra.ToLowerInvariant();
+                return char.ToUpperInvariant(minuscula[0]) + minuscula[1..];
+            }));
+    }
+
     private static string LinhaLocacao(Locacao l, bool comHora = false)
     {
         var devolucao = l.DataDevolucaoPrevista.ToString(comHora ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
-        return $"- Locação #{l.Id}: cliente {l.NomeCliente}, veículo {l.Veiculo.Marca} " +
-               $"{l.Veiculo.Modelo} (placa {l.Veiculo.Placa}), início {l.DataInicio:dd/MM/yyyy}, " +
-               $"devolução prevista {devolucao}, status {l.Status}, " +
-               $"registrada por {l.Usuario?.Nome ?? "funcionario nao informado"}.";
+        return $"- Locação #{l.Id}: cliente {CapitalizarAtributo(l.NomeCliente)}, veículo {CapitalizarAtributo(l.Veiculo.Marca)} " +
+               $"{CapitalizarAtributo(l.Veiculo.Modelo)} (placa {l.Veiculo.Placa.ToUpperInvariant()}), início {l.DataInicio:dd/MM/yyyy}, " +
+               $"devolução prevista {devolucao}, status {RotuloStatusLocacao(l.Status)}, " +
+               $"registrada por {(l.Usuario == null ? "funcionário não informado" : CapitalizarAtributo(l.Usuario.Nome))}.";
     }
 
     // Palavras da pergunta que nunca são nome de pessoa; ficam fora da
