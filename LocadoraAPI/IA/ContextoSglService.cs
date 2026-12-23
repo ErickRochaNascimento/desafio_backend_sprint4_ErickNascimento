@@ -106,6 +106,10 @@ public class ContextoSglService
         var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0
                 || motorizacaoCitada != null)
             && Contem(q, "veiculo", "carro", "frota", "tenho", "quais", "algum", "alguma", "tem");
+        // "Quais carros brancos tem?" é lista por cor (inclui alugados),
+        // não lista de disponíveis: sem as duas seções duplicadas.
+        if (querCorOuMarca && !Contem(q, "disponiv", "livre"))
+            querDisponiveis = false;
 
         // Pessoa citada na pergunta: aceita só o primeiro nome ou um trecho
         // do nome (ex.: "Quem é beatriz?" encontra Beatriz Santos Lima).
@@ -166,9 +170,14 @@ public class ContextoSglService
 
         if (veiculosCitados.Count > 0 && !querFrotaCompleta && !querDisponiveis)
         {
-            sb.AppendLine("Veículo(s) citado(s) na pergunta:");
+            if (veiculosCitados.Count > 1)
+                sb.AppendLine($"Cabecalho da resposta: Encontrei {veiculosCitados.Count} veículos citados, " +
+                              $"{veiculosCitados.Count(v => v.Status == StatusVeiculo.Disponivel)} disponíveis:");
+            else
+                sb.AppendLine("Veículo(s) citado(s) na pergunta:");
             foreach (var v in veiculosCitados.Take(10))
-                sb.AppendLine(LinhaVeiculo(v));
+                sb.AppendLine(LinhaVeiculo(v) +
+                    (veiculosCitados.Count > 1 ? " [Veículos citados]" : string.Empty));
             fontes.Add(veiculosCitados.Count == 1
                 ? $"Veículo {veiculosCitados[0].Placa}"
                 : $"Veículos citados ({veiculosCitados.Count})");
@@ -231,43 +240,43 @@ public class ContextoSglService
                 .Concat(motorizacaoCitada == null
                     ? Enumerable.Empty<string>()
                     : new[] { RotuloMotorizacao(motorizacaoCitada.Value) }));
-            sb.AppendLine($"Veiculos {rotulo} ({filtrados.Count}):");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {filtrados.Count} veículos {rotulo}, " +
+                          $"{filtrados.Count(v => v.Status == StatusVeiculo.Disponivel)} disponíveis:");
             foreach (var v in filtrados.Take(30))
-                sb.AppendLine(LinhaVeiculo(v));
+                sb.AppendLine(LinhaVeiculo(v) + $" [Veículos {rotulo}]");
             fontes.Add($"Veículos {rotulo} ({filtrados.Count})");
         }
         else if (querFrotaCompleta)
         {
-            sb.AppendLine($"Frota completa ({veiculos.Count} veículos):");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {veiculos.Count} veículos na frota, " +
+                          $"{disponiveis.Count} disponíveis:");
             foreach (var v in veiculos.Take(30))
-                sb.AppendLine(LinhaVeiculo(v));
+                sb.AppendLine(LinhaVeiculo(v) + " [Frota completa]");
             fontes.Add($"Frota completa ({veiculos.Count})");
         }
 
         if (querDisponiveis)
         {
-            sb.AppendLine("Veículos disponíveis:");
+            sb.AppendLine(disponiveis.Count == 0
+                ? "Cabecalho da resposta: Não há veículos disponíveis no momento."
+                : $"Cabecalho da resposta: Tem {disponiveis.Count} veículos disponíveis, segue:");
             if (disponiveis.Count == 0)
-            {
-                sb.AppendLine("- nenhum veículo disponível no momento.");
                 fontes.Add("Resumo da frota");
-            }
             foreach (var v in disponiveis.Take(20))
-                sb.AppendLine(LinhaVeiculo(v));
+                sb.AppendLine(LinhaVeiculo(v) + " [Veículos disponíveis]");
             if (disponiveis.Count > 0)
                 fontes.Add($"Veículos disponíveis ({disponiveis.Count})");
         }
 
         if (querManutencao)
         {
-            sb.AppendLine("Veículos em manutenção:");
+            sb.AppendLine(manutencao.Count == 0
+                ? "Cabecalho da resposta: Não há veículos em manutenção."
+                : $"Cabecalho da resposta: Encontrei {manutencao.Count} veículos em manutenção:");
             if (manutencao.Count == 0)
-            {
-                sb.AppendLine("- nenhum veículo em manutenção.");
                 fontes.Add("Resumo da frota");
-            }
             foreach (var v in manutencao.Take(20))
-                sb.AppendLine(LinhaVeiculo(v));
+                sb.AppendLine(LinhaVeiculo(v) + " [Veículos em manutenção]");
             if (manutencao.Count == 1)
                 fontes.Add($"Veículo {manutencao[0].Placa}");
             else if (manutencao.Count > 1)
@@ -288,7 +297,8 @@ public class ContextoSglService
                 })
                 .OrderBy(c => c.Nome)
                 .ToList();
-            sb.AppendLine($"Clientes com locações registradas: {clientes.Count}.");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {clientes.Count} clientes com locações registradas, " +
+                          $"{clientes.Count(c => c.Ativas > 0)} em locação:");
             foreach (var c in clientes.Take(30))
                 sb.AppendLine($"- Cliente {c.Nome}: {c.Total} locação(ões), " +
                               $"{c.Ativas} em andamento, última em {c.Ultima:dd/MM/yyyy}.");
@@ -297,7 +307,7 @@ public class ContextoSglService
 
         if (querFuncionarios)
         {
-            sb.AppendLine($"Usuários do sistema: {todosUsuarios.Count}.");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {todosUsuarios.Count} funcionários:");
             foreach (var u in todosUsuarios.Take(30))
                 sb.AppendLine($"- {u.Nome} ({u.Perfil}).");
             fontes.Add($"Usuários ({todosUsuarios.Count})");
@@ -330,7 +340,7 @@ public class ContextoSglService
         }
         else if (usuariosCitados.Count > 1)
         {
-            sb.AppendLine($"Mais de um funcionário combina com o nome citado ({usuariosCitados.Count}):");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {usuariosCitados.Count} funcionários com esse nome:");
             foreach (var u in usuariosCitados.Take(10))
                 sb.AppendLine($"- {u.Nome} ({u.Perfil}).");
             sb.AppendLine("Pergunte ao usuário qual dessas pessoas ele quer, " +
@@ -344,7 +354,7 @@ public class ContextoSglService
             var hojeLista = locacoesAtivas
                 .Where(l => l.DataDevolucaoPrevista >= hoje && l.DataDevolucaoPrevista < amanha).ToList();
 
-            sb.AppendLine($"Devoluções previstas para hoje ({hoje:dd/MM/yyyy}): {hojeLista.Count}.");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {hojeLista.Count} devoluções previstas para hoje ({hoje:dd/MM/yyyy}):");
             foreach (var l in hojeLista.Take(20))
                 sb.AppendLine(LinhaLocacao(l, comHora: true));
             if (hojeLista.Count == 1)
@@ -352,7 +362,7 @@ public class ContextoSglService
             else if (hojeLista.Count > 1)
                 fontes.Add($"Devoluções de hoje ({hojeLista.Count})");
 
-            sb.AppendLine($"Locações vencidas (devolução prevista antes de hoje e ainda em andamento): {vencidas.Count}.");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {vencidas.Count} locações vencidas:");
             foreach (var l in vencidas.Take(20))
                 sb.AppendLine(LinhaLocacao(l, comHora: true));
             if (vencidas.Count == 1)
@@ -370,7 +380,7 @@ public class ContextoSglService
             if (!quer) return;
             var lista = todasLocacoes.Where(l => l.Status == status).Take(20).ToList();
             var totalStatus = todasLocacoes.Count(l => l.Status == status);
-            sb.AppendLine($"{titulo}: {totalStatus}.");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {totalStatus} {titulo.ToLowerInvariant()}:");
             foreach (var l in lista)
                 sb.AppendLine(LinhaLocacao(l));
             fontes.Add(totalStatus == 1 ? $"Locação #{lista[0].Id}" : $"{titulo} ({totalStatus})");
@@ -385,7 +395,7 @@ public class ContextoSglService
             && (!clienteCitado || querAtivasExplicito)
             && (!querDevolucoes || querAtivasExplicito))
         {
-            sb.AppendLine($"Locações em andamento: {locacoesAtivas.Count}.");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {locacoesAtivas.Count} locações em andamento:");
             if (locacoesAtivas.Count == 0)
                 fontes.Add("Locações em andamento");
             foreach (var l in locacoesAtivas.Take(20))
@@ -396,7 +406,7 @@ public class ContextoSglService
 
         if (clienteAmbiguo)
         {
-            sb.AppendLine($"Mais de um cliente combina com o nome citado ({clientesCitados.Count}):");
+            sb.AppendLine($"Cabecalho da resposta: Encontrei {clientesCitados.Count} clientes com esse nome:");
             foreach (var c in clientesCitados.Take(10))
             {
                 var locacoes = todasLocacoes.Where(l => l.NomeCliente == c.Nome).ToList();
@@ -484,7 +494,16 @@ public class ContextoSglService
     private static string LinhaVeiculo(Veiculo v)
         => $"- {v.Marca} {v.Modelo} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {v.Cor} | " +
            $"{v.Categoria} | {v.Lugares} lugares | {v.Cambio} | {RotuloMotorizacao(v.Motorizacao)} | " +
-           $"R$ {v.ValorDiaria:0.00}/dia | {v.ConsumoKmLitro:0.0} km/l | {v.Status}";
+           $"R$ {v.ValorDiaria.ToString("0.00", CultureInfo.InvariantCulture)}/dia | " +
+           $"{v.ConsumoKmLitro.ToString("0.0", CultureInfo.InvariantCulture)} km/l | {RotuloStatus(v.Status)}";
+
+    private static string RotuloStatus(StatusVeiculo status)
+        => status switch
+        {
+            StatusVeiculo.Disponivel => "Disponível",
+            StatusVeiculo.Alugado => "Alugado",
+            _ => "Manutenção"
+        };
 
     private static string RotuloMotorizacao(TipoMotorizacao motorizacao)
         => motorizacao switch

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LocadoraAPI.DTOs.Auth;
 using LocadoraAPI.DTOs.Cliente;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,10 +13,12 @@ namespace LocadoraAPI.Controllers;
 public class ClienteController : ControllerBase
 {
     private readonly IClienteService _clienteService;
+    private readonly IAuthService _authService;
 
-    public ClienteController(IClienteService clienteService)
+    public ClienteController(IClienteService clienteService, IAuthService authService)
     {
         _clienteService = clienteService;
+        _authService = authService;
     }
 
     private int EditorId =>
@@ -63,6 +66,25 @@ public class ClienteController : ControllerBase
             return NotFound(new { mensagem = "Cliente não encontrado." });
 
         return Ok(new { mensagem = "Dados do cliente atualizados com sucesso." });
+    }
+
+    [HttpDelete("{cpf}")]
+    [Authorize(Roles = "Administrador")]
+    public async Task<IActionResult> Excluir(string cpf, [FromBody] ExcluirComSenhaDto dto)
+    {
+        if (!await _authService.ValidarSenhaAsync(EditorId, dto?.Senha))
+            return BadRequest(new { mensagem = "Senha incorreta. O cliente não foi excluído." });
+        try
+        {
+            var sucesso = await _clienteService.ExcluirAsync(cpf);
+            if (!sucesso)
+                return NotFound(new { mensagem = "Cliente não encontrado." });
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensagem = ex.Message });
+        }
     }
 
     [HttpPut("{cpf}/email")]

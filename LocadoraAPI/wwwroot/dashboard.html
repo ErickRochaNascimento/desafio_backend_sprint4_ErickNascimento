@@ -106,7 +106,19 @@
             <div class="col-12">
                 <div class="card card-stat p-3 h-100">
                     <h5 class="fw-bold">Recomendação de veículo (IA)</h5>
+                    <p class="small text-muted mb-2">Primeiro defina o período para ver os veículos disponíveis nele; depois escolha as preferências.</p>
                     <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small">Data de início *</label>
+                            <input type="date" id="recDataInicio" class="form-control" onchange="periodoRecomendacaoMudou()">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Devolução prevista *</label>
+                            <input type="date" id="recDataDevolucao" class="form-control" onchange="periodoRecomendacaoMudou()">
+                        </div>
+                    </div>
+                    <fieldset id="recPreferencias" disabled>
+                    <div class="row g-2 mt-1">
                         <div class="col-4">
                             <label class="form-label small">Lugares</label>
                             <select id="recLugares" class="form-select"><option value="5">5 lugares</option></select>
@@ -147,20 +159,13 @@
                                 <option value="Eletrico">Elétrico</option>
                             </select>
                         </div>
-                        <div class="col-6">
-                            <label class="form-label small">Data de início</label>
-                            <input type="date" id="recDataInicio" class="form-control">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small">Devolução prevista</label>
-                            <input type="date" id="recDataDevolucao" class="form-control">
-                        </div>
                                     <div class="col-6">
                             <label class="form-label small">Orçamento da diária (R$)</label>
                             <input type="number" id="recOrcamento" class="form-control" value="0" min="0" step="10">
                         </div>
                     </div>
-                    <button class="btn btn-dark mt-3" onclick="recomendarIa()">Recomendar</button>
+                    </fieldset>
+                    <button class="btn btn-dark mt-3" id="btnRecomendar" onclick="recomendarIa()" disabled>Recomendar</button>
                     <div id="recResultado" class="mt-3"></div>
                 </div>
             </div>
@@ -207,8 +212,6 @@
         carregarDashboard();
         if (getPerfil() === 'Administrador')
             document.getElementById('novoFuncionarioItem').classList.remove('d-none');
-        document.getElementById('recDataInicio').value =
-            new Date().toISOString().slice(0, 10);
 
         // Lugares da recomendação: só valores que existem no banco.
         async function carregarLugares() {
@@ -231,8 +234,31 @@
             return div.innerHTML;
         }
 
+        function periodoRecomendacaoMudou() {
+            const inicio = document.getElementById('recDataInicio').value;
+            const fim = document.getElementById('recDataDevolucao').value;
+            const valido = inicio && fim && fim > inicio;
+            document.getElementById('recPreferencias').disabled = !valido;
+            document.getElementById('btnRecomendar').disabled = !valido;
+            if (inicio) {
+                const min = new Date(inicio + 'T12:00:00');
+                min.setDate(min.getDate() + 1);
+                document.getElementById('recDataDevolucao').min = min.toISOString().slice(0, 10);
+            }
+            document.getElementById('recResultado').innerHTML = valido ? ''
+                : '<span class="text-muted">Informe o período para liberar as preferências.</span>';
+        }
+        periodoRecomendacaoMudou();
+
         async function recomendarIa() {
             const resultado = document.getElementById('recResultado');
+            const inicio = document.getElementById('recDataInicio').value;
+            const fim = document.getElementById('recDataDevolucao').value;
+            if (!inicio || !fim || fim <= inicio) {
+                resultado.innerHTML = '<span class="text-danger">Informe primeiro o período (início e devolução prevista) para ver os veículos disponíveis nele.</span>';
+                document.getElementById(!inicio ? 'recDataInicio' : 'recDataDevolucao').focus();
+                return;
+            }
             resultado.innerHTML = '<span class="text-muted">Buscando veículos...</span>';
             const body = {
                 lugares: parseInt(document.getElementById('recLugares').value) || 5,
@@ -249,7 +275,12 @@
                     method: 'POST',
                     body: JSON.stringify(body)
                 });
-                if (!res || !res.ok) throw new Error('falha');
+                if (!res || !res.ok) {
+                    let msg = 'Recomendação indisponível no momento.';
+                    try { const erro = await res.json(); if (erro.mensagem) msg = erro.mensagem; } catch (e) { }
+                    resultado.innerHTML = `<span class="text-danger">${escaparHtml(msg)}</span>`;
+                    return;
+                }
                 const data = await res.json();
                 const cards = (data.veiculos || []).map(v => `
                     <div class="border rounded p-2 mb-2">

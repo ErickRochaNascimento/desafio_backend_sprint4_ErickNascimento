@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using LocadoraAPI.DTOs.Auth;
 using LocadoraAPI.DTOs.Usuario;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -11,11 +13,16 @@ namespace LocadoraAPI.Controllers;
 public class UsuarioController : ControllerBase
 {
     private readonly IUsuarioService _usuarioService;
+    private readonly IAuthService _authService;
 
-    public UsuarioController(IUsuarioService usuarioService)
+    public UsuarioController(IUsuarioService usuarioService, IAuthService authService)
     {
         _usuarioService = usuarioService;
+        _authService = authService;
     }
+
+    private int UsuarioId =>
+        int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
 
     [HttpGet]
     public async Task<IActionResult> Listar()
@@ -84,8 +91,12 @@ public class UsuarioController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    public async Task<IActionResult> Excluir(int id)
+    public async Task<IActionResult> Excluir(int id, [FromBody] ExcluirComSenhaDto dto)
     {
+        if (!await _authService.ValidarSenhaAsync(UsuarioId, dto?.Senha))
+            return BadRequest(new { mensagem = "Senha incorreta. O funcionário não foi excluído." });
+        if (id == UsuarioId)
+            return BadRequest(new { mensagem = "Você não pode excluir o próprio usuário." });
         var sucesso = await _usuarioService.ExcluirAsync(id);
 
         if (!sucesso)

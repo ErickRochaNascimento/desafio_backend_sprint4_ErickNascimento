@@ -128,6 +128,22 @@ public class ClienteService : IClienteService
         return true;
     }
 
+    public async Task<bool> ExcluirAsync(string cpf)
+    {
+        var cpfLimpo = cpf.Replace(".", "").Replace("-", "");
+        var cliente = await _context.Clientes.FirstOrDefaultAsync(c => c.Cpf == cpfLimpo);
+        var temLocacoes = await _context.Locacoes.AnyAsync(l => l.CpfCliente == cpfLimpo);
+        if (cliente is null && !temLocacoes) return false;
+        // Cliente com histórico não some: as locações guardam os dados
+        // da contratação e a exclusão apagaria o cadastro por baixo delas.
+        if (temLocacoes)
+            throw new InvalidOperationException(
+                "Cliente com locações registradas não pode ser excluído.");
+        _context.Clientes.Remove(cliente!);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
     private async Task<List<ClienteResponseDto>> MontarClientesAsync()
     {
         var locacoes = await _context.Locacoes.AsNoTracking().ToListAsync();

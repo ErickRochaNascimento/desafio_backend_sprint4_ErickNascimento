@@ -39,12 +39,13 @@
 
         <div class="mb-3">
             <input type="text" id="busca" class="form-control"
-                   placeholder="Buscar por nome ou CPF..."
+                   placeholder="Buscar por qualquer aspecto: nome, CPF, e-mail, endereço, cidade, status, locações..."
                    oninput="filtrarTabela()">
         </div>
 
         <div id="alerta" class="alert d-none"></div>
 
+        <div id="paginacaoTopo"></div>
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
                 <table class="table table-hover mb-0">
@@ -206,7 +207,7 @@
 
         let filtroAtual = '';
         let clientesCache = [];
-        const paginacao = criarPaginacao('paginacao', () => renderTabela());
+        const paginacao = criarPaginacao('paginacaoTopo', 'paginacao', () => renderTabela());
 
         async function carregarClientes(filtro = '') {
             const url = filtro ? `${API}/clientes?filtro=${filtro}` : `${API}/clientes`;
@@ -220,9 +221,15 @@
 
         function renderTabela() {
             const tbody = document.getElementById('tabela');
-            const termo = document.getElementById('busca').value.toLowerCase();
-            let data = clientesCache.filter(c =>
-                !termo || c.nome.toLowerCase().includes(termo) || c.cpf.includes(termo));
+            const termo = document.getElementById('busca').value;
+            let data = clientesCache.filter(c => combinaBusca(termo, [
+                c.nome, c.cpf, formatarCpf(c.cpf), c.email,
+                c.enderecoRua, c.enderecoBairro, c.enderecoCidade,
+                c.enderecoEstado, c.enderecoCompleto,
+                c.totalLocacoes, dataBuscavel(c.ultimaLocacao),
+                c.emLocacao ? 'Em locação' : (c.totalLocacoes === 0 ? 'Ainda não locou' : 'Livre'),
+                c.ultimoEditorNome, dataBuscavel(c.editadoEm)
+            ]));
             const ordem = document.getElementById('ordenacao').value;
             data = [...data].sort((a, b) => {
                 if (ordem === 'mais') return b.totalLocacoes - a.totalLocacoes;
@@ -259,13 +266,31 @@
                         <td>${c.ultimoEditorNome
                     ? `${escaparTexto(capitalizar(c.ultimoEditorNome))}<br><small class="text-muted">${c.editadoEm ? new Date(c.editadoEm).toLocaleDateString('pt-BR') : ''}</small>`
                     : '<span class="text-muted">—</span>'}</td>
-                        <td>
-                            <button class="btn btn-sm btn-outline-secondary"
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-secondary me-1"
                                 onclick="abrirModalDados('${c.cpf}', '${c.nome.replace(/'/g, "\\'")}', '${(c.email || '').replace(/'/g, "\\'")}', '${(c.enderecoRua || '').replace(/'/g, "\\'")}', '${(c.enderecoBairro || '').replace(/'/g, "\\'")}', '${(c.enderecoCidade || '').replace(/'/g, "\\'")}', '${(c.enderecoEstado || '').replace(/'/g, "\\'")}')">
                                 Editar
                             </button>
+                            ${getPerfil() === 'Administrador' ? `
+                            <button class="btn btn-sm btn-outline-danger"
+                                onclick="excluirCliente('${c.cpf}', '${c.nome.replace(/'/g, "\\'")}')">
+                                Excluir
+                            </button>` : ''}
                         </td>
                     </tr>`).join('');
+        }
+
+        async function excluirCliente(cpf, nome) {
+            try {
+                const excluiu = await excluirComSenha(
+                    `${API}/clientes/${cpf}`, `Excluir o cliente "${nome}"?`);
+                if (excluiu) carregarClientes(filtroAtual);
+            } catch (e) {
+                const alerta = document.getElementById('alerta');
+                alerta.textContent = e.message;
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+            }
         }
 
         function filtrar(filtro) {

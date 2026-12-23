@@ -33,6 +33,13 @@ public class IaController : ControllerBase
     [HttpPost("recomendar")]
     public async Task<IActionResult> Recomendar([FromBody] RecomendacaoIaRequestDto dto)
     {
-        return Ok(await _iaService.RecomendarAsync(dto, UsuarioId));
+        try
+        {
+            return Ok(await _iaService.RecomendarAsync(dto, UsuarioId));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensagem = ex.Message });
+        }
     }
 }

@@ -52,13 +52,14 @@
 
         <div class="row g-2 mb-3">
             <div class="col-md-6">
-                <input type="text" id="termoBusca" class="form-control" placeholder="Buscar por cliente ou veículo..." oninput="buscar()">
+                <input type="text" id="termoBusca" class="form-control" placeholder="Buscar por qualquer aspecto: cliente, CPF, veículo, placa, datas, status, valor..." oninput="filtrarTabela()">
             </div>
         </div>
 
 
         <div id="alerta" class="alert d-none"></div>
 
+        <div id="paginacaoTopo"></div>
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
                 <table class="table table-hover mb-0">
@@ -251,7 +252,7 @@
         let veiculosDisponiveis = [];
         let filtroAtual = '';
         let clienteSelecionado = null; // dados do cliente ao buscar
-        const paginacao = criarPaginacao('paginacao', () => renderizarTabela());
+        const paginacao = criarPaginacao('paginacaoTopo', 'paginacao', () => renderizarTabela());
         let modoCliente = 'buscar'; // 'buscar' | 'novo'
 
         // ── TABELA ──
@@ -270,18 +271,30 @@
                 'Concluida': 'f-concluida', 'Cancelada': 'f-cancelada'
             };
             document.getElementById(ids[status])?.classList.add('active');
+            paginacao.reiniciar();
             renderizarTabela();
         }
 
         function renderizarTabela() {
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
-            const lista = filtroAtual
-                ? locacoesOriginais.filter(l => l.status === filtroAtual)
-                : locacoesOriginais;
+            const termo = document.getElementById('termoBusca').value;
+            const lista = locacoesOriginais.filter(l =>
+                (!filtroAtual || l.status === filtroAtual) &&
+                combinaBusca(termo, [
+                    l.id, l.nomeCliente, l.cpfCliente, formatarCpf(l.cpfCliente),
+                    l.emailCliente, l.enderecoCompleto, l.veiculo, l.placaVeiculo,
+                    l.registradoPor, dataBuscavel(l.dataInicio),
+                    dataBuscavel(l.dataDevolucaoPrevista), dataBuscavel(l.dataDevolucaoReal),
+                    dataBuscavel(l.criadoEm), l.status,
+                    { EmAndamento: 'Em andamento', Concluida: 'Concluída',
+                      Cancelada: 'Cancelada', Pendente: 'Pendente' }[l.status] ?? '',
+                    l.diarias, numeroBuscavel(l.valorTotal)
+                ]));
 
             if (!lista.length) {
                 tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-muted">Nenhuma locação encontrada.</td></tr>`;
+                paginacao.aplicar([]);
                 return;
             }
 
@@ -315,9 +328,14 @@
         async function carregarVeiculosDisponiveis() {
             const inicio = document.getElementById('dataInicio').value;
             const fim = document.getElementById('dataDevolucao').value;
-            const url = inicio && fim
-                ? `${API}/veiculos/disponiveis?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}`
-                : `${API}/veiculos?status=Disponivel`;
+            const periodoValido = inicio && fim && new Date(fim) > new Date(inicio);
+            if (!periodoValido) {
+                // Data primeiro: sem periodo valido nao lista veiculo.
+                veiculosDisponiveis = [];
+                filtrarVeiculosNoSelect();
+                return;
+            }
+            const url = `${API}/veiculos/disponiveis?inicio=${encodeURIComponent(inicio)}&fim=${encodeURIComponent(fim)}`;
             const res = await fetchWithAuth(url);
             if (!res) return;
             veiculosDisponiveis = await res.json();
@@ -347,21 +365,35 @@
         }
 
         function filtrarVeiculosNoSelect() {
-            const termo = document.getElementById('buscaVeiculo').value.toLowerCase();
+            const termo = document.getElementById('buscaVeiculo').value;
             const sel = document.getElementById('veiculoId');
-            const lista = veiculosDisponiveis.filter(v =>
-                v.marca.toLowerCase().includes(termo) ||
-                v.modelo.toLowerCase().includes(termo) ||
-                v.ano.toString().includes(termo) ||
-                v.placa.toLowerCase().includes(termo));
+            const selecionadoAntes = sel.value;
+            const inicio = document.getElementById('dataInicio').value;
+            const fim = document.getElementById('dataDevolucao').value;
+            const periodoValido = inicio && fim && new Date(fim) > new Date(inicio);
+            const lista = veiculosDisponiveis.filter(v => combinaBusca(termo, [
+                v.id, v.marca, v.modelo, v.ano, v.placa, v.cor, v.categoria,
+                v.lugares, v.cambio, v.motorizacao, numeroBuscavel(v.valorDiaria),
+                numeroBuscavel(v.consumoKmLitro), v.status
+            ]));
 
-            sel.innerHTML = lista.length
-                ? lista.map(v => `<option value="${v.id}">${capitalizar(v.marca)} ${capitalizar(v.modelo)} (${v.ano}) - ${placaMaiuscula(v.placa)} - R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}/dia</option>`).join('')
-                : '<option disabled>Nenhum veículo livre no período</option>';
+            sel.disabled = !periodoValido || lista.length === 0;
+            sel.innerHTML = !periodoValido
+                ? '<option value="">Informe primeiro o período</option>'
+                : lista.length
+                    ? '<option value="">Selecione um veículo livre no período</option>' +
+                      lista.map(v => `<option value="${v.id}">${capitalizar(v.marca)} ${capitalizar(v.modelo)} (${v.ano}) - ${placaMaiuscula(v.placa)} - R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}/dia</option>`).join('')
+                    : '<option value="">Nenhum veículo livre no período</option>';
 
+            // Mantem a selecao se ela continua livre; se o periodo
+            // novo a invalidou, limpa em vez de trocar sozinho.
             const desejado = new URLSearchParams(window.location.search).get('veiculoId');
-            if (desejado && lista.some(v => String(v.id) === desejado)) sel.value = desejado;
-            else if (lista.length) sel.selectedIndex = 0;
+            if (selecionadoAntes && lista.some(v => String(v.id) === selecionadoAntes))
+                sel.value = selecionadoAntes;
+            else if (!selecionadoAntes && desejado && lista.some(v => String(v.id) === desejado))
+                sel.value = desejado;
+            else
+                sel.value = '';
             atualizarValor();
         }
 
@@ -540,9 +572,13 @@
         }
 
         async function excluir(id) {
-            if (!await confirmarModal('Excluir esta locação permanentemente?', 'Excluir')) return;
-            const res = await fetchWithAuth(`${API}/locacoes/${id}`, { method: 'DELETE' });
-            if (res) carregarLocacoes();
+            try {
+                const excluiu = await excluirComSenha(
+                    `${API}/locacoes/${id}`, 'Excluir esta locação permanentemente?');
+                if (excluiu) carregarLocacoes();
+            } catch (e) {
+                await avisoModal(e.message);
+            }
         }
 
         // ── UTILIDADES ──
@@ -581,12 +617,9 @@
             carregarVeiculosDisponiveis();
         });
 
-        async function buscar() {
-            const termo = document.getElementById('termoBusca').value;
-            const p = new URLSearchParams();
-            if (termo) p.append('termoBusca', termo);
-            const res = await fetchWithAuth(`${API}/locacoes/buscar?${p.toString()}`);
-            if (res) { locacoesOriginais = await res.json(); renderizarTabela(); }
+        function filtrarTabela() {
+            paginacao.reiniciar();
+            renderizarTabela();
         }
 
 

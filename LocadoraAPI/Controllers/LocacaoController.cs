@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LocadoraAPI.DTOs.Auth;
 using LocadoraAPI.DTOs.Locacao;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,11 +13,16 @@ namespace LocadoraAPI.Controllers;
 public class LocacaoController : ControllerBase
 {
     private readonly ILocacaoService _locacaoService;
+    private readonly IAuthService _authService;
 
-    public LocacaoController(ILocacaoService locacaoService)
+    public LocacaoController(ILocacaoService locacaoService, IAuthService authService)
     {
         _locacaoService = locacaoService;
+        _authService = authService;
     }
+
+    private int UsuarioId =>
+        int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : 0;
 
     [HttpGet]
     public async Task<IActionResult> Listar()
@@ -97,8 +103,10 @@ public class LocacaoController : ControllerBase
 
     [HttpDelete("{id}")]
     [Authorize(Roles = "Administrador")]
-    public async Task<IActionResult> Excluir(int id)
+    public async Task<IActionResult> Excluir(int id, [FromBody] ExcluirComSenhaDto dto)
     {
+        if (!await _authService.ValidarSenhaAsync(UsuarioId, dto?.Senha))
+            return BadRequest(new { mensagem = "Senha incorreta. A locação não foi excluída." });
         try
         {
             var sucesso = await _locacaoService.ExcluirAsync(id);

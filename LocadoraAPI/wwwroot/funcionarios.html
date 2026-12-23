@@ -20,11 +20,12 @@
 
         <div class="mb-3">
             <input type="text" id="buscaFuncionario" class="form-control"
-                   placeholder="Buscar por nome ou CPF..."
+                   placeholder="Buscar por qualquer aspecto: nome, CPF, e-mail, perfil, primeiro acesso, data..."
                    oninput="filtrarFuncionarios()">
         </div>
         <div id="alerta" class="alert d-none"></div>
 
+        <div id="paginacaoTopo"></div>
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
                 <table class="table table-hover mb-0">
@@ -140,7 +141,7 @@
         checkMestre();
 
         let funcionariosCache = [];
-        const paginacao = criarPaginacao('paginacao', () => renderFuncionarios());
+        const paginacao = criarPaginacao('paginacaoTopo', 'paginacao', () => renderFuncionarios());
 
         async function carregarFuncionarios() {
             const res = await fetchWithAuth(`${API}/usuarios`);
@@ -151,9 +152,12 @@
         }
 
         function renderFuncionarios() {
-            const termo = document.getElementById('buscaFuncionario').value.toLowerCase();
-            const data = funcionariosCache.filter(f =>
-                !termo || f.nome.toLowerCase().includes(termo) || f.cpf.includes(termo));
+            const termo = document.getElementById('buscaFuncionario').value;
+            const data = funcionariosCache.filter(f => combinaBusca(termo, [
+                f.id, f.nome, f.cpf, f.email, f.perfil,
+                f.primeiroAcesso ? 'Primeiro acesso pendente' : 'Primeiro acesso concluído',
+                dataBuscavel(f.criadoEm)
+            ]));
             const tbody = document.getElementById('tabelaFuncionarios');
 
             if (!data.length) {
@@ -243,13 +247,16 @@
         }
 
         async function excluirFuncionario(id, nome) {
-            if (!await confirmarModal(`Excluir o funcionário "${nome}"?`, 'Excluir')) return;
-
-            const res = await fetchWithAuth(`${API}/usuarios/${id}`, {
-                method: 'DELETE'
-            });
-
-            if (res && res.ok) carregarFuncionarios();
+            try {
+                const excluiu = await excluirComSenha(
+                    `${API}/usuarios/${id}`, `Excluir o funcionário "${nome}"?`);
+                if (excluiu) carregarFuncionarios();
+            } catch (e) {
+                const alerta = document.getElementById('alerta');
+                alerta.textContent = e.message;
+                alerta.className = 'alert alert-danger';
+                alerta.classList.remove('d-none');
+            }
         }
 
         function filtrarFuncionarios() {

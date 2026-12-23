@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using LocadoraAPI.DTOs.Auth;
 using LocadoraAPI.DTOs.Veiculo;
 using LocadoraAPI.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -12,10 +13,12 @@ namespace LocadoraAPI.Controllers;
 public class VeiculoController : ControllerBase
 {
     private readonly IVeiculoService _veiculoService;
+    private readonly IAuthService _authService;
 
-    public VeiculoController(IVeiculoService veiculoService)
+    public VeiculoController(IVeiculoService veiculoService, IAuthService authService)
     {
         _veiculoService = veiculoService;
+        _authService = authService;
     }
 
     private int EditorId =>
@@ -92,8 +95,10 @@ public class VeiculoController : ControllerBase
 
     [HttpDelete("{id}")]
     [Authorize(Roles = "Administrador")]
-    public async Task<IActionResult> Excluir(int id)
+    public async Task<IActionResult> Excluir(int id, [FromBody] ExcluirComSenhaDto dto)
     {
+        if (!await _authService.ValidarSenhaAsync(EditorId, dto?.Senha))
+            return BadRequest(new { mensagem = "Senha incorreta. O veículo não foi excluído." });
         try
         {
             var sucesso = await _veiculoService.ExcluirAsync(id);

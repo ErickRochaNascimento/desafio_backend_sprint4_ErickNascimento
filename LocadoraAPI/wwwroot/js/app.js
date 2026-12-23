@@ -141,24 +141,64 @@ function escaparTexto(texto) {
     return div.innerHTML;
 }
 
+// ── Busca das tabelas: todos os aspectos da entidade ─────────────
+// Compara sem caixa e sem acento; cada palavra do termo precisa
+// aparecer em algum dos valores (ex.: "mobi branco" acha o Mobi
+// branco). Pontuação é ignorada, então CPF/placa casam com ou sem
+// formatação.
+function normalizarBusca(texto) {
+    return String(texto ?? '')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function combinaBusca(termo, valores) {
+    const palavras = normalizarBusca(termo).split(' ').filter(Boolean);
+    if (!palavras.length) return true;
+    const texto = ' ' + valores.map(normalizarBusca).join(' ') + ' ';
+    const compacto = texto.replace(/ /g, '');
+    return palavras.every(p => texto.includes(p) || compacto.includes(p));
+}
+function dataBuscavel(valor) {
+    if (!valor) return '';
+    const d = new Date(valor);
+    if (isNaN(d)) return String(valor);
+    return `${d.toLocaleDateString('pt-BR')} ${d.toISOString().slice(0, 10)}`;
+}
+function numeroBuscavel(valor) {
+    const n = Number(valor ?? 0);
+    return `${n} ${n.toFixed(2)} ${n.toFixed(2).replace('.', ',')}`;
+}
+
 // ── Paginação das tabelas: 15, 30 ou 50 linhas por página ────────
-// Uso: const pag = criarPaginacao('paginacao', renderizar);
-//      pag.aplicar(lista) devolve a fatia da página atual e desenha
-//      o select de linhas e os botões de página no elemento indicado.
-function criarPaginacao(elementoId, aoMudar) {
+// O select de linhas por página fica EM CIMA da tabela, junto da
+// busca e dos filtros; anterior/próxima ficam embaixo.
+// Uso: const pag = criarPaginacao('paginacaoTopo', 'paginacao', renderizar);
+function criarPaginacao(elementoTopoId, elementoBaixoId, aoMudar) {
     const estado = { pagina: 1, porPagina: 15, total: 0 };
     function desenhar() {
-        const el = document.getElementById(elementoId);
-        if (!el) return;
         const paginas = Math.max(1, Math.ceil(estado.total / estado.porPagina));
         if (estado.pagina > paginas) estado.pagina = paginas;
-        el.innerHTML = `
-            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+        const topo = document.getElementById(elementoTopoId);
+        if (topo) {
+            topo.innerHTML = `
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <label class="small text-muted">Linhas por página</label>
                 <select class="form-select form-select-sm" style="width:auto" data-pag-select>
                     ${[15, 30, 50].map(n =>
                         `<option value="${n}"${n === estado.porPagina ? ' selected' : ''}>${n}</option>`).join('')}
                 </select>
+                <span class="small text-muted">${estado.total} registro(s)</span>
+            </div>`;
+            topo.querySelector('[data-pag-select]').addEventListener('change', e => {
+                estado.porPagina = parseInt(e.target.value) || 15;
+                estado.pagina = 1;
+                aoMudar();
+            });
+        }
+        const baixo = document.getElementById(elementoBaixoId);
+        if (baixo) {
+            baixo.innerHTML = `
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
                 <span class="small text-muted">${estado.total} registro(s)</span>
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-pag="anterior"
@@ -168,16 +208,12 @@ function criarPaginacao(elementoId, aoMudar) {
                         ${estado.pagina >= paginas ? 'disabled' : ''}>Próxima</button>
                 </div>
             </div>`;
-        el.querySelector('[data-pag-select]').addEventListener('change', e => {
-            estado.porPagina = parseInt(e.target.value) || 15;
-            estado.pagina = 1;
-            aoMudar();
-        });
-        el.querySelectorAll('[data-pag]').forEach(btn =>
-            btn.addEventListener('click', () => {
-                estado.pagina += btn.dataset.pag === 'proxima' ? 1 : -1;
-                aoMudar();
-            }));
+            baixo.querySelectorAll('[data-pag]').forEach(btn =>
+                btn.addEventListener('click', () => {
+                    estado.pagina += btn.dataset.pag === 'proxima' ? 1 : -1;
+                    aoMudar();
+                }));
+        }
     }
     return {
         aplicar(lista) {
@@ -224,6 +260,72 @@ function confirmarModal(mensagem, textoBotao = 'Confirmar') {
 }
 function avisoModal(mensagem) {
     return mostrarModalConfirmacao(mensagem, 'OK', false);
+}
+
+// Exclusão de entidade: confirmação + senha do próprio usuário
+// logado. A senha é validada no backend; errada, nada é excluído e
+// o modal reabre com o erro para tentar de novo ou cancelar.
+// Devolve true se excluiu, false se cancelou; lança Error com a
+// mensagem do servidor nos demais erros.
+function pedirSenhaExclusao(mensagem, erroAnterior) {
+    return new Promise(resolve => {
+        document.getElementById('modalExclusaoSgl')?.remove();
+        const div = document.createElement('div');
+        div.innerHTML =
+            '<div class="modal fade" id="modalExclusaoSgl" tabindex="-1">' +
+            '<div class="modal-dialog modal-dialog-centered"><div class="modal-content">' +
+            '<div class="modal-header"><h5 class="modal-title">Confirmar exclusão</h5>' +
+            '<button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>' +
+            '<div class="modal-body">' +
+            '<p class="mb-2"></p>' +
+            (erroAnterior ? '<div class="alert alert-danger py-2"></div>' : '') +
+            '<label class="form-label">Digite a sua senha para excluir</label>' +
+            '<input type="password" class="form-control" autocomplete="current-password">' +
+            '</div>' +
+            '<div class="modal-footer">' +
+            '<button type="button" class="btn btn-outline-secondary" data-resposta="nao">Cancelar</button>' +
+            '<button type="button" class="btn btn-danger" data-resposta="sim">Excluir</button>' +
+            '</div></div></div></div>';
+        document.body.appendChild(div.firstElementChild);
+        const modalEl = document.getElementById('modalExclusaoSgl');
+        modalEl.querySelector('.modal-body p').textContent = mensagem;
+        if (erroAnterior)
+            modalEl.querySelector('.alert').textContent = erroAnterior;
+        const campoSenha = modalEl.querySelector('input[type="password"]');
+        const modal = new bootstrap.Modal(modalEl);
+        let senha = null;
+        function confirmar() {
+            if (!campoSenha.value) { campoSenha.focus(); return; }
+            senha = campoSenha.value;
+            modal.hide();
+        }
+        modalEl.querySelector('[data-resposta="sim"]').addEventListener('click', confirmar);
+        modalEl.querySelector('[data-resposta="nao"]').addEventListener('click', () => modal.hide());
+        campoSenha.addEventListener('keydown', e => { if (e.key === 'Enter') confirmar(); });
+        modalEl.addEventListener('shown.bs.modal', () => campoSenha.focus());
+        modalEl.addEventListener('hidden.bs.modal', () => { modalEl.remove(); resolve(senha); }, { once: true });
+        modal.show();
+    });
+}
+async function excluirComSenha(url, mensagem) {
+    let erro = null;
+    while (true) {
+        const senha = await pedirSenhaExclusao(mensagem, erro);
+        if (senha === null) return false;
+        const res = await fetchWithAuth(url, {
+            method: 'DELETE',
+            body: JSON.stringify({ senha })
+        });
+        if (!res) return false;
+        if (res.ok) return true;
+        let dados = {};
+        try { dados = await res.json(); } catch (e) { }
+        if (res.status === 400 && /senha/i.test(dados.mensagem || '')) {
+            erro = dados.mensagem;
+            continue;
+        }
+        throw new Error(dados.mensagem || 'Não foi possível excluir.');
+    }
 }
 
 // ── Assistente interno (IA): popup na lateral direita ─────────────
@@ -338,30 +440,27 @@ function avisoModal(mensagem) {
 
     // ── Cadastro guiado de veículo pelo chat ──
     const CAMPOS = [
-        { chave: 'marca', rotulo: 'Marca', pergunta: 'Qual é a marca do veículo? (ex.: Fiat)' },
-        { chave: 'modelo', rotulo: 'Modelo', pergunta: 'Qual é o modelo? (ex.: Mobi)' },
+        { chave: 'marca', rotulo: 'Marca', pergunta: 'Qual é a marca do veículo? (ex.: Fiat)', validar: v => v.trim().length > 0 },
+        { chave: 'modelo', rotulo: 'Modelo', pergunta: 'Qual é o modelo? (ex.: Mobi)', validar: v => v.trim().length > 0 },
         { chave: 'ano', rotulo: 'Ano', pergunta: 'Qual é o ano? (ex.: 2024)',
           validar: v => /^\d{4}$/.test(v) && +v >= 1990 && +v <= 2035, converter: v => parseInt(v) },
         { chave: 'placa', rotulo: 'Placa', pergunta: 'Qual é a placa? (ex.: ABC1D23)',
           validar: v => /^[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}$/.test(v.trim()),
           converter: v => v.trim().toUpperCase().replace('-', '') },
-        { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?' },
+        { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?', validar: v => v.trim().length > 0 },
         { chave: 'categoria', rotulo: 'Categoria',
           pergunta: 'Qual é a categoria? Economico, Intermediario, SUV ou Utilitario',
-          validar: v => ['economico', 'intermediario', 'suv', 'utilitario'].includes(v.trim().toLowerCase()),
-          converter: v => ({ economico: 'Economico', intermediario: 'Intermediario', suv: 'SUV', utilitario: 'Utilitario' })[v.trim().toLowerCase()] },
+          validar: v => ['economico', 'intermediario', 'suv', 'utilitario'].includes(normalizarBusca(v)),
+          converter: v => ({ economico: 'Economico', intermediario: 'Intermediario', suv: 'SUV', utilitario: 'Utilitario' })[normalizarBusca(v)] },
         { chave: 'lugares', rotulo: 'Lugares', pergunta: 'Quantos lugares? (ex.: 5)',
           validar: v => /^\d+$/.test(v) && +v >= 1 && +v <= 20, converter: v => parseInt(v) },
         { chave: 'cambio', rotulo: 'Câmbio', pergunta: 'Câmbio Manual ou Automatico?',
-          validar: v => ['manual', 'automatico', 'automático'].includes(v.trim().toLowerCase()),
-          converter: v => v.trim().toLowerCase().startsWith('manual') ? 'Manual' : 'Automatico' },
+          validar: v => ['manual', 'automatico'].includes(normalizarBusca(v)),
+          converter: v => normalizarBusca(v).startsWith('manual') ? 'Manual' : 'Automatico' },
         { chave: 'motorizacao', rotulo: 'Motorização',
           pergunta: 'Qual é o tipo de motorização? Híbrido, Elétrico ou Combustão',
-          validar: v => ['hibrido', 'híbrido', 'eletrico', 'elétrico', 'combustao', 'combustão']
-              .includes(v.trim().toLowerCase()),
-          converter: v => ({ hibrido: 'Hibrido', 'híbrido': 'Hibrido',
-                             eletrico: 'Eletrico', 'elétrico': 'Eletrico',
-                             combustao: 'Combustao', 'combustão': 'Combustao' })[v.trim().toLowerCase()] },
+          validar: v => ['hibrido', 'eletrico', 'combustao'].includes(normalizarBusca(v)),
+          converter: v => ({ hibrido: 'Hibrido', eletrico: 'Eletrico', combustao: 'Combustao' })[normalizarBusca(v)] },
         { chave: 'valorDiaria', rotulo: 'Diária (R$)', pergunta: 'Qual é o valor da diária em reais? (ex.: 119.90)',
           validar: v => !isNaN(parseFloat(v.replace(',', '.'))) && parseFloat(v.replace(',', '.')) >= 0,
           converter: v => parseFloat(v.replace(',', '.')) },
@@ -371,63 +470,175 @@ function avisoModal(mensagem) {
     ];
 
     function iniciarCadastro() {
-        cadastro = { passo: 0, dados: {} };
-        bolha('Vamos cadastrar um veículo. Responda uma pergunta por vez; ' +
-              'escreva "cancelar" para desistir.\n' + CAMPOS[0].pergunta, false);
+        cadastro = { passo: 0, dados: {}, editando: null, aguardandoConfirmacao: false };
+        const el = bolha('Vamos cadastrar um veículo. Responda uma pergunta por vez; ' +
+              'escreva "voltar" para corrigir a resposta anterior ou "cancelar" para desistir.\n' +
+              CAMPOS[0].pergunta, false);
+        botoesCadastro(el);
     }
 
-    async function responderCadastro(texto) {
-        if (/^cancelar$/i.test(texto.trim())) {
-            cadastro = null;
-            bolha('Cadastro cancelado. Nada foi gravado.', false);
-            return;
-        }
-        const campo = CAMPOS[cadastro.passo];
-        if (campo.validar && !campo.validar(texto)) {
-            bolha('Valor inválido para ' + campo.rotulo + '. ' + campo.pergunta, false);
-            return;
-        }
-        cadastro.dados[campo.chave] = campo.converter ? campo.converter(texto) : texto.trim();
-        cadastro.passo++;
-        if (cadastro.passo < CAMPOS.length) {
-            bolha(CAMPOS[cadastro.passo].pergunta, false);
-            return;
-        }
-        const d = cadastro.dados;
-        const resumo = CAMPOS.map(c => `${c.rotulo}: ${d[c.chave]}`).join('\n');
-        const el = bolha('Confira os dados do veículo:\n' + resumo, false);
+    // Botões Voltar/Cancelar em cada etapa da coleta (o comando
+    // digitado "voltar" funciona igual).
+    function botoesCadastro(el) {
+        if (!cadastro || cadastro.aguardandoConfirmacao) return;
         const botoes = document.createElement('div');
         botoes.className = 'mt-2 d-flex gap-2';
+        botoes.innerHTML =
+            (cadastro.passo > 0 || cadastro.editando
+                ? '<button type="button" class="btn btn-sm btn-outline-dark" data-acao="voltar">Voltar</button>' : '') +
+            '<button type="button" class="btn btn-sm btn-outline-secondary" data-acao="cancelar">Cancelar</button>';
+        el.appendChild(botoes);
+        caixa.scrollTop = caixa.scrollHeight;
+        botoes.querySelectorAll('button').forEach(btn =>
+            btn.addEventListener('click', async () => {
+                botoes.remove();
+                await responderCadastro(btn.dataset.acao);
+            }));
+    }
+
+    function perguntarCampo(indice) {
+        const campo = CAMPOS[indice];
+        const atual = cadastro.dados[campo.chave];
+        const el = bolha(campo.pergunta +
+            (atual !== undefined ? ` (atual: ${atual})` : ''), false);
+        botoesCadastro(el);
+    }
+
+    function mostrarResumoCadastro() {
+        cadastro.aguardandoConfirmacao = true;
+        cadastro.editando = null;
+        const d = cadastro.dados;
+        const resumo = CAMPOS.map(c => `${c.rotulo}: ${d[c.chave]}`).join('\n');
+        const el = bolha('Confira os dados do veículo:\n' + resumo +
+            '\nNada foi gravado ainda: confirme para salvar ou edite algum campo.', false);
+        const botoes = document.createElement('div');
+        botoes.className = 'mt-2 d-flex flex-wrap gap-2';
         botoes.innerHTML = '<button type="button" class="btn btn-sm btn-dark">Confirmar cadastro</button>' +
+                           '<button type="button" class="btn btn-sm btn-outline-dark">Editar</button>' +
                            '<button type="button" class="btn btn-sm btn-outline-secondary">Cancelar</button>';
         el.appendChild(botoes);
         caixa.scrollTop = caixa.scrollHeight;
-        const [btnConfirmar, btnCancelar] = botoes.querySelectorAll('button');
+        const [btnConfirmar, btnEditar, btnCancelar] = botoes.querySelectorAll('button');
         btnCancelar.addEventListener('click', () => {
             botoes.remove(); cadastro = null;
             bolha('Cadastro cancelado. Nada foi gravado.', false);
         });
+        btnEditar.addEventListener('click', () => { botoes.remove(); escolherCampoEditar(); });
         btnConfirmar.addEventListener('click', async () => {
             botoes.remove();
-            const dados = cadastro.dados;
-            cadastro = null;
-            try {
-                const res = await fetchWithAuth(`${API}/veiculos`, {
-                    method: 'POST', body: JSON.stringify(dados)
-                });
-                if (res && res.ok) {
-                    const v = await res.json();
-                    bolha(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
-                          `status ${v.status}. Ele já aparece na tela de veículos.`, false);
-                } else {
-                    let mensagem = 'Não foi possível cadastrar o veículo.';
-                    try { const erro = await res.json(); if (erro.mensagem) mensagem = erro.mensagem; } catch (e) { }
-                    bolha(mensagem + ' Confira os dados e tente de novo com "cadastrar veículo".', false);
-                }
-            } catch (e) {
-                bolha('Não foi possível cadastrar o veículo agora. Tente novamente.', false);
-            }
+            await salvarCadastro();
         });
+    }
+
+    function escolherCampoEditar() {
+        cadastro.aguardandoConfirmacao = false;
+        const el = bolha('Qual campo você quer editar?', false);
+        const botoes = document.createElement('div');
+        botoes.className = 'mt-2 d-flex flex-wrap gap-2';
+        CAMPOS.forEach((c, i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-sm btn-outline-dark';
+            btn.textContent = c.rotulo;
+            btn.addEventListener('click', () => {
+                botoes.remove();
+                cadastro.editando = i;
+                perguntarCampo(i);
+            });
+            botoes.appendChild(btn);
+        });
+        const btnVoltar = document.createElement('button');
+        btnVoltar.type = 'button';
+        btnVoltar.className = 'btn btn-sm btn-outline-secondary';
+        btnVoltar.textContent = 'Voltar ao resumo';
+        btnVoltar.addEventListener('click', () => { botoes.remove(); mostrarResumoCadastro(); });
+        botoes.appendChild(btnVoltar);
+        el.appendChild(botoes);
+        caixa.scrollTop = caixa.scrollHeight;
+    }
+
+    async function salvarCadastro() {
+        const dados = cadastro.dados;
+        cadastro = null;
+        try {
+            const res = await fetchWithAuth(`${API}/veiculos`, {
+                method: 'POST', body: JSON.stringify(dados)
+            });
+            if (res && res.ok) {
+                const v = await res.json();
+                bolha(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
+                      `status ${v.status}. Ele já aparece na tela de veículos.`, false);
+            } else {
+                let mensagem = 'Não foi possível cadastrar o veículo.';
+                try { const erro = await res.json(); if (erro.mensagem) mensagem = erro.mensagem; } catch (e) { }
+                bolha(mensagem + ' Confira os dados e tente de novo com "cadastrar veículo".', false);
+            }
+        } catch (e) {
+            bolha('Não foi possível cadastrar o veículo agora. Tente novamente.', false);
+        }
+    }
+
+    async function responderCadastro(texto) {
+        const comando = normalizarBusca(texto);
+        if (comando === 'cancelar') {
+            cadastro = null;
+            bolha('Cadastro cancelado. Nada foi gravado.', false);
+            return;
+        }
+        if (comando === 'voltar') {
+            if (cadastro.aguardandoConfirmacao) {
+                cadastro.aguardandoConfirmacao = false;
+                cadastro.passo = CAMPOS.length - 1;
+                perguntarCampo(cadastro.passo);
+            } else if (cadastro.editando !== null) {
+                mostrarResumoCadastro();
+            } else if (cadastro.passo > 0) {
+                cadastro.passo--;
+                perguntarCampo(cadastro.passo);
+            } else {
+                const el = bolha('Você já está na primeira pergunta. ' + CAMPOS[0].pergunta, false);
+                botoesCadastro(el);
+            }
+            return;
+        }
+        if (cadastro.aguardandoConfirmacao) {
+            if (['confirmar', 'confirmar cadastro', 'sim', 'salvar'].includes(comando)) {
+                await salvarCadastro();
+            } else if (comando === 'editar') {
+                escolherCampoEditar();
+            } else {
+                bolha('Use os botões do resumo, ou escreva "confirmar", "editar" ou "cancelar".', false);
+                mostrarResumoCadastro();
+            }
+            return;
+        }
+        const indice = cadastro.editando !== null ? cadastro.editando : cadastro.passo;
+        const campo = CAMPOS[indice];
+        // "editar <campo>" digitado também abre a edição daquele campo.
+        if (cadastro.editando === null && comando.startsWith('editar ')) {
+            const alvo = CAMPOS.findIndex(c => normalizarBusca(c.rotulo) === comando.slice(7));
+            if (alvo >= 0 && cadastro.dados[CAMPOS[alvo].chave] !== undefined) {
+                cadastro.editando = alvo;
+                perguntarCampo(alvo);
+                return;
+            }
+        }
+        if (campo.validar && !campo.validar(texto)) {
+            const el = bolha('Valor inválido para ' + campo.rotulo + '. ' + campo.pergunta, false);
+            botoesCadastro(el);
+            return;
+        }
+        cadastro.dados[campo.chave] = campo.converter ? campo.converter(texto) : texto.trim();
+        if (cadastro.editando !== null) {
+            mostrarResumoCadastro();
+            return;
+        }
+        cadastro.passo++;
+        if (cadastro.passo < CAMPOS.length) {
+            perguntarCampo(cadastro.passo);
+            return;
+        }
+        mostrarResumoCadastro();
     }
 
     async function enviar() {

@@ -107,6 +107,9 @@ public class IaService : IIaService
             "Não invente veículos, clientes, datas ou números. Se o contexto não tiver a resposta, diga que " +
             "não encontrou essa informação nos dados. Quando o contexto trouxer uma lista (clientes, veículos, " +
             "locações), liste os itens pedidos em vez de resumir demais, um item por linha, no formato curto do contexto. " +
+            "Quando o contexto trouxer uma linha comecando com 'Cabecalho da resposta:', reproduza o texto depois dos " +
+            "dois-pontos como a PRIMEIRA linha da resposta, exatamente como esta, e liste os itens em seguida, " +
+            "mantendo a fonte entre colchetes no fim de cada linha de veiculo quando ela vier no contexto. " +
             "Pergunta direta pede resposta direta: se o contexto trouxer um unico veiculo ou registro que responde a " +
             "pergunta, traga so ele, sem listar os demais. Se o contexto disser que uma pessoa foi encontrada, " +
             "apresente as principais informacoes e a ultima locacao e termine perguntando se o usuario quer mudar " +
@@ -120,7 +123,8 @@ public class IaService : IIaService
         var resposta = disponivel
             ? resultado!.Texto.Replace("**", string.Empty)
             : "O assistente de IA está indisponível no momento (chave não configurada ou falha do provedor). " +
-              "Com base nos dados recuperados do sistema:\n" + contexto.Texto;
+              "Com base nos dados recuperados do sistema:\n" +
+              contexto.Texto.Replace("Cabecalho da resposta: ", string.Empty);
 
         cronometro.Stop();
         await RegistrarAsync(usuarioId, "chat", pergunta, resposta,
@@ -146,11 +150,17 @@ public class IaService : IIaService
             Math.Clamp(dto.Lugares, 1, 20), dto.Cambio, dto.Categoria, dto.Uso, dto.OrcamentoDiaria,
             dto.Motorizacao);
 
-        // Disponibilidade pelo periodo: com data de inicio, veiculo cuja
-        // locacao atual termina antes fica livre; manutencao continua fora.
-        var inicioPeriodo = (dto.DataInicio ?? DateTime.UtcNow).Date;
-        var fimPeriodo = (dto.DataDevolucaoPrevista ?? inicioPeriodo.AddDays(1)).Date;
-        if (fimPeriodo <= inicioPeriodo) fimPeriodo = inicioPeriodo.AddDays(1);
+        // Periodo primeiro: sem retirada e devolucao nao ha
+        // recomendacao, porque a disponibilidade depende do periodo.
+        if (dto.DataInicio is null || dto.DataDevolucaoPrevista is null)
+            throw new InvalidOperationException(
+                "Informe primeiro o período (data de início e devolução prevista) " +
+                "para ver os veículos disponíveis naquele período.");
+        var inicioPeriodo = dto.DataInicio.Value.Date;
+        var fimPeriodo = dto.DataDevolucaoPrevista.Value.Date;
+        if (fimPeriodo <= inicioPeriodo)
+            throw new InvalidOperationException(
+                "A devolução prevista deve ser posterior à data de início.");
         var locacoesPeriodo = await _context.Locacoes.AsNoTracking()
             .Where(l => l.Status == StatusLocacao.EmAndamento
                      || l.Status == StatusLocacao.Pendente)
@@ -209,7 +219,8 @@ public class IaService : IIaService
         if (recomendados.Count == 0)
         {
             justificativaDeterministica =
-                "Nenhum veículo disponível no momento para recomendar.";
+                $"Nenhum veículo disponível entre {inicioPeriodo:dd/MM/yyyy} e " +
+                $"{fimPeriodo:dd/MM/yyyy} para recomendar.";
         }
         else
         {
@@ -217,8 +228,8 @@ public class IaService : IIaService
                 $"{i + 1}. {v.Marca} {v.Modelo} {v.Ano} (placa {v.Placa}, {v.Pontuacao}/100 pontos).");
             justificativaDeterministica =
                 (aproximado
-                    ? "Nenhum veículo disponível atende a todos os critérios; estes são os mais próximos:\n"
-                    : "Recomendação calculada a partir dos veículos disponíveis:\n")
+                    ? $"Nenhum veículo disponível entre {inicioPeriodo:dd/MM/yyyy} e {fimPeriodo:dd/MM/yyyy} atende a todos os critérios; estes são os mais próximos:\n"
+                    : $"Recomendação calculada a partir dos veículos disponíveis entre {inicioPeriodo:dd/MM/yyyy} e {fimPeriodo:dd/MM/yyyy}:\n")
                 + string.Join("\n", linhas) +
                 "\nA locação só é criada após a confirmação do funcionário na tela de locações.";
         }
@@ -251,7 +262,8 @@ public class IaService : IIaService
         cronometro.Stop();
         await RegistrarAsync(usuarioId, "recomendacao",
             $"lugares={criterios.Lugares}; cambio={criterios.Cambio}; motorizacao={criterios.Motorizacao}; categoria={criterios.Categoria}; " +
-            $"uso={criterios.Uso}; orcamento={criterios.OrcamentoDiaria:0.00}",
+            $"uso={criterios.Uso}; orcamento={criterios.OrcamentoDiaria:0.00}; " +
+            $"periodo={inicioPeriodo:yyyy-MM-dd} a {fimPeriodo:yyyy-MM-dd}",
             resposta.Justificativa,
             string.Join("; ", recomendados.Select(v => $"Veículo #{v.VeiculoId} placa {v.Placa} {v.Pontuacao} pontos")),
             cronometro.ElapsedMilliseconds, resultado);

@@ -40,6 +40,14 @@ public class AuthService : IAuthService
         };
     }
 
+    public async Task<bool> ValidarSenhaAsync(int usuarioId, string? senha)
+    {
+        if (string.IsNullOrEmpty(senha)) return false;
+        var usuario = await _context.Usuarios.FindAsync(usuarioId);
+        return usuario is not null
+            && BCrypt.Net.BCrypt.Verify(senha, usuario.SenhaHash);
+    }
+
     public async Task<string?> AlterarSenhaAsync(int usuarioId, AlterarSenhaDto dto)
     {
         var usuario = await _context.Usuarios.FindAsync(usuarioId);

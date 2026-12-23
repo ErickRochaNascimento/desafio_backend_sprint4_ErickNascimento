@@ -31,10 +31,11 @@
         </div>
 
         <div class="mb-3">
-            <input type="text" id="buscaVeiculo" class="form-control" placeholder="Buscar por placa, modelo ou marca..." oninput="buscarVeiculos()">
+            <input type="text" id="buscaVeiculo" class="form-control" placeholder="Buscar por qualquer aspecto: placa, modelo, cor, categoria, câmbio, motorização, diária, status..." oninput="buscarVeiculos()">
         </div>
         <div id="alerta" class="alert d-none"></div>
 
+        <div id="paginacaoTopo"></div>
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
                 <table class="table table-hover mb-0">
@@ -170,23 +171,34 @@
         };
 
         let veiculosCache = [];
-        const paginacao = criarPaginacao('paginacao', () => renderTabela(veiculosCache));
+        const paginacao = criarPaginacao('paginacaoTopo', 'paginacao', () => renderTabela());
 
-        async function carregarVeiculos(status = '') {
-            const url = status ? `${API}/veiculos?status=${status}` : `${API}/veiculos`;
-            const res = await fetchWithAuth(url);
+        async function carregarVeiculos() {
+            const res = await fetchWithAuth(`${API}/veiculos`);
             if (!res) return;
-            const data = await res.json();
-            renderTabela(data);
+            veiculosCache = await res.json();
+            renderTabela();
         }
 
-        function renderTabela(data) {
-            veiculosCache = data;
+        function renderTabela() {
+            const termo = document.getElementById('buscaVeiculo').value;
+            const data = veiculosCache.filter(v =>
+                (!filtroAtual || v.status === filtroAtual) &&
+                combinaBusca(termo, [
+                    v.id, v.placa, v.marca, v.modelo, v.ano, v.cor,
+                    v.categoria, capitalizar(v.categoria ?? ''),
+                    v.lugares, v.cambio, capitalizar(v.cambio ?? ''),
+                    v.motorizacao, rotuloMotorizacao[v.motorizacao] ?? '',
+                    numeroBuscavel(v.valorDiaria), numeroBuscavel(v.consumoKmLitro),
+                    v.status, { Disponivel: 'Disponível', Alugado: 'Alugado', Manutencao: 'Manutenção' }[v.status] ?? '',
+                    v.ultimoEditorNome, dataBuscavel(v.criadoEm), dataBuscavel(v.editadoEm)
+                ]));
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
 
             if (!data.length) {
                 tbody.innerHTML = `<tr><td colspan="13" class="text-center py-4 text-muted">Nenhum veículo encontrado.</td></tr>`;
+                paginacao.aplicar([]);
                 return;
             }
 
@@ -244,7 +256,8 @@
             document.querySelectorAll('[id^="f-"]').forEach(b => b.classList.remove('active'));
             const ids = { '': 'f-todos', 'Disponivel': 'f-disp', 'Alugado': 'f-alug', 'Manutencao': 'f-man' };
             document.getElementById(ids[status])?.classList.add('active');
-            carregarVeiculos(status);
+            paginacao.reiniciar();
+            renderTabela();
         }
 
         function abrirModalNovo() {
@@ -337,7 +350,7 @@
             }
 
             bootstrap.Modal.getInstance(document.getElementById('modalVeiculo')).hide();
-            carregarVeiculos(filtroAtual);
+            carregarVeiculos();
         }
 
         async function alterarManutencao(id, emManutencao) {
@@ -351,7 +364,7 @@
             if (!res) return;
 
             if (res.ok) {
-                carregarVeiculos(filtroAtual);
+                carregarVeiculos();
             } else {
                 const data = await res.json();
                 const alerta = document.getElementById('alerta');
@@ -362,29 +375,21 @@
         }
 
         async function excluirVeiculo(id, placa) {
-            if (!await confirmarModal(`Excluir o veículo ${placa}?`, 'Excluir')) return;
-
-            const res = await fetchWithAuth(`${API}/veiculos/${id}`, {
-                method: 'DELETE'
-            });
-            if (!res) return;
-
-            if (res.ok) {
-                carregarVeiculos(filtroAtual);
-            } else {
-                const data = await res.json();
+            try {
+                const excluiu = await excluirComSenha(
+                    `${API}/veiculos/${id}`, `Excluir o veículo ${placa}?`);
+                if (excluiu) carregarVeiculos();
+            } catch (e) {
                 const alerta = document.getElementById('alerta');
-                alerta.textContent = data.mensagem;
+                alerta.textContent = e.message;
                 alerta.className = 'alert alert-danger';
                 alerta.classList.remove('d-none');
             }
         }
 
-        async function buscarVeiculos() {
-            const termo = document.getElementById('buscaVeiculo').value.trim();
-            const url = termo ? `${API}/veiculos/buscar?termo=${encodeURIComponent(termo)}${filtroAtual ? '&status=' + filtroAtual : ''}` : `${API}/veiculos${filtroAtual ? '?status=' + filtroAtual : ''}`;
-            const res = await fetchWithAuth(url);
-            if (res) renderTabela(await res.json());
+        function buscarVeiculos() {
+            paginacao.reiniciar();
+            renderTabela();
         }
 
         // Vindo do chat (?editarId=) ou do dashboard (?novo=1).
