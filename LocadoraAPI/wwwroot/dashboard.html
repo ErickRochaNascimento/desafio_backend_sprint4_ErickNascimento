@@ -161,7 +161,9 @@
                         </div>
                         <div class="col-12 col-md-4">
                             <label class="form-label small">Orçamento da diária (R$)</label>
-                            <input type="number" id="recOrcamento" class="form-control" value="0" min="0" step="10">
+                            <input type="number" id="recOrcamento" class="form-control" value="0" min="0" step="10"
+                                   placeholder="0 = sem limite" aria-describedby="recOrcamentoAjuda">
+                            <div class="form-text" id="recOrcamentoAjuda">0 = sem limite de orçamento.</div>
                         </div>
                     </div>
                     </fieldset>
@@ -234,19 +236,40 @@
             return div.innerHTML;
         }
 
+        function mensagemPeriodoRecomendacao(inicio, fim) {
+            if (!inicio || !fim)
+                return 'Informe o período (data de início e devolução prevista) para liberar as preferências.';
+            const hoje = new Date();
+            hoje.setMinutes(hoje.getMinutes() - hoje.getTimezoneOffset());
+            if (inicio < hoje.toISOString().slice(0, 10))
+                return 'Período no passado: a data de início já passou. Informe um período a partir de hoje.';
+            if (fim <= inicio)
+                return 'Período invertido: a devolução prevista deve ser posterior à data de início. Confira as duas datas.';
+            return '';
+        }
+        // Habilita/desabilita as preferências conforme o período, sem
+        // apagar o resultado: depois de uma busca os selects voltam a
+        // ficar editáveis para uma nova recomendação sem recarregar.
+        function atualizarPreferenciasRecomendacao() {
+            const inicio = document.getElementById('recDataInicio').value;
+            const fim = document.getElementById('recDataDevolucao').value;
+            const valido = !mensagemPeriodoRecomendacao(inicio, fim);
+            document.getElementById('recPreferencias').disabled = !valido;
+            document.getElementById('btnRecomendar').disabled = !valido;
+            return valido;
+        }
         function periodoRecomendacaoMudou() {
             const inicio = document.getElementById('recDataInicio').value;
             const fim = document.getElementById('recDataDevolucao').value;
-            const valido = inicio && fim && fim > inicio;
-            document.getElementById('recPreferencias').disabled = !valido;
-            document.getElementById('btnRecomendar').disabled = !valido;
+            const mensagem = mensagemPeriodoRecomendacao(inicio, fim);
+            const valido = atualizarPreferenciasRecomendacao();
             if (inicio) {
                 const min = new Date(inicio + 'T12:00:00');
                 min.setDate(min.getDate() + 1);
                 document.getElementById('recDataDevolucao').min = min.toISOString().slice(0, 10);
             }
             document.getElementById('recResultado').innerHTML = valido ? ''
-                : '<span class="text-muted">Informe o período para liberar as preferências.</span>';
+                : `<span class="text-muted">${mensagem}</span>`;
         }
         periodoRecomendacaoMudou();
 
@@ -254,12 +277,14 @@
             const resultado = document.getElementById('recResultado');
             const inicio = document.getElementById('recDataInicio').value;
             const fim = document.getElementById('recDataDevolucao').value;
-            if (!inicio || !fim || fim <= inicio) {
-                resultado.innerHTML = '<span class="text-danger">Informe primeiro o período (início e devolução prevista) para ver os veículos disponíveis nele.</span>';
+            const mensagemPeriodo = mensagemPeriodoRecomendacao(inicio, fim);
+            if (mensagemPeriodo) {
+                resultado.innerHTML = `<span class="text-danger">${mensagemPeriodo}</span>`;
                 document.getElementById(!inicio ? 'recDataInicio' : 'recDataDevolucao').focus();
                 return;
             }
             resultado.innerHTML = '<span class="text-muted">Buscando veículos...</span>';
+            document.getElementById('btnRecomendar').disabled = true;
             const body = {
                 lugares: parseInt(document.getElementById('recLugares').value) || 5,
                 cambio: document.getElementById('recCambio').value || null,
@@ -279,6 +304,7 @@
                     let msg = 'Recomendação indisponível no momento.';
                     try { const erro = await res.json(); if (erro.mensagem) msg = erro.mensagem; } catch (e) { }
                     resultado.innerHTML = `<span class="text-danger">${escaparHtml(msg)}</span>`;
+                    atualizarPreferenciasRecomendacao();
                     return;
                 }
                 const data = await res.json();
@@ -299,6 +325,9 @@
                                 : '')}</small><br>
                         ${(v.motivos && v.motivos.length)
                             ? `<small>Por que esta nota: ${v.motivos.map(escaparHtml).join('; ')}.</small><br>` : ''}
+                        <small>${(v.criteriosAtendidos || []).map(c =>
+                            `<span class="badge bg-success me-1">Atende: ${escaparHtml(c)}</span>`).join('')}${(v.criteriosNaoAtendidos || []).map(c =>
+                            `<span class="badge bg-warning text-dark me-1">Não atende: ${escaparHtml(c)}</span>`).join('')}</small><br>
                         <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}&inicio=${body.dataInicio || ''}&devolucao=${body.dataDevolucaoPrevista || ''}">Usar este veículo</a>
                     </div>`).join('');
                 const aviso = data.aviso
@@ -314,6 +343,9 @@
                     `<small class="text-muted">${data.iaDisponivel ? 'Justificativa com IA.' : 'Justificativa calculada pelo sistema (IA indisponível no momento).'} A locação só é criada com a sua confirmação.</small>`;
             } catch (e) {
                 resultado.innerHTML = '<span class="text-danger">Recomendação indisponível no momento.</span>';
+            } finally {
+                // Selects e botão sempre reabilitados ao fim da busca.
+                atualizarPreferenciasRecomendacao();
             }
         }
 

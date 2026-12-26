@@ -318,7 +318,7 @@
                     <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
                     <td>${badgeStatus[l.status] || l.status}</td>
                     <td>${moeda(l.valorTotal)}<br>
-                        <small class="text-muted">${l.diarias ?? ''} diária(s)</small></td>
+                        <small class="text-muted">${plural(l.diarias ?? 0, 'diária', 'diárias')}</small></td>
                     <td class="text-end">${acoes}${cancelar}${excluir}</td>
                 </tr>`;
             }).join('');
@@ -546,7 +546,11 @@
             }
 
             bootstrap.Modal.getInstance(document.getElementById('modalNovaLocacao')).hide();
-            carregarLocacoes();
+            // Deep-link do chat (?busca=nome): já abre filtrado na locação
+        // da pessoa citada; quem cancela/conclui é o usuário na tela.
+        const buscaUrl = new URLSearchParams(window.location.search).get('busca');
+        if (buscaUrl) document.getElementById('termoBusca').value = buscaUrl;
+        carregarLocacoes();
         }
 
         function mostrarAlerta(msg) {

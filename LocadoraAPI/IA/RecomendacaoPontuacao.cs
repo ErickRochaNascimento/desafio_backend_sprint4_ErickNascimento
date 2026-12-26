@@ -36,6 +36,58 @@ public static class RecomendacaoPontuacao
         return true;
     }
 
+    // Categoria desejada a partir da categoria escolhida ou do uso.
+    public static string? CategoriaDesejada(CriteriosRecomendacao c)
+        => !string.IsNullOrWhiteSpace(c.Categoria)
+            ? c.Categoria
+            : (c.Uso?.Trim().ToLowerInvariant()) switch
+            {
+                "viagem" => "Intermediario",
+                "carga" => "Utilitario",
+                "cidade" => "Economico",
+                _ => null
+            };
+
+    // Selo por critério: o que o veículo atende e o que não atende,
+    // para a tela mostrar e o aviso de "mais próximos" ser explícito
+    // também quando só parte dos cards atende (lugares, categoria,
+    // motorização, câmbio ou orçamento).
+    public static (List<string> Atendidos, List<string> NaoAtendidos) AvaliarCriterios(
+        VeiculoPontuavel v, CriteriosRecomendacao c)
+    {
+        var atendidos = new List<string>();
+        var naoAtendidos = new List<string>();
+        void Selo(bool atende, string rotulo)
+            => (atende ? atendidos : naoAtendidos).Add(rotulo);
+
+        // Lugares é capacidade mínima: acima do pedido atende, mas o
+        // selo deixa explícito (ex.: "lugares: 7, acima dos 5 pedidos").
+        Selo(v.Lugares >= c.Lugares,
+            v.Lugares > c.Lugares
+                ? $"lugares: {v.Lugares}, acima dos {Plural(c.Lugares, "pedido", "pedidos")}"
+                : v.Lugares == c.Lugares
+                    ? $"lugares: {v.Lugares}, como pedido"
+                    : $"lugares: {v.Lugares}, abaixo dos {Plural(c.Lugares, "pedido", "pedidos")}");
+        if (!string.IsNullOrWhiteSpace(c.Cambio))
+            Selo(string.Equals(v.Cambio, c.Cambio, StringComparison.OrdinalIgnoreCase),
+                "câmbio");
+        var categoriaDesejada = CategoriaDesejada(c);
+        if (categoriaDesejada is not null)
+            Selo(string.Equals(v.Categoria, categoriaDesejada, StringComparison.OrdinalIgnoreCase)
+                || (categoriaDesejada == "Intermediario" && v.Categoria == "SUV"),
+                "categoria");
+        if (!string.IsNullOrWhiteSpace(c.Motorizacao))
+            Selo(string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase),
+                "motorização");
+        // Orçamento 0 é "sem limite": atende sempre e é rotulado assim.
+        Selo(c.OrcamentoDiaria <= 0 || v.ValorDiaria <= c.OrcamentoDiaria,
+            c.OrcamentoDiaria <= 0 ? "orçamento sem limite" : "orçamento");
+        return (atendidos, naoAtendidos);
+    }
+
+    public static bool AtendeTodosCriterios(VeiculoPontuavel v, CriteriosRecomendacao c)
+        => AvaliarCriterios(v, c).NaoAtendidos.Count == 0;
+
     public static (int Pontuacao, List<string> Motivos) Pontuar(VeiculoPontuavel v, CriteriosRecomendacao c)
     {
         var motivos = new List<string>();
@@ -43,9 +95,9 @@ public static class RecomendacaoPontuacao
 
         var sobra = v.Lugares - c.Lugares;
         if (sobra == 0) { pontos += 25; motivos.Add($"lugares exatos ({Plural(v.Lugares, "lugar", "lugares")})"); }
-        else if (sobra == 1) { pontos += 18; motivos.Add($"lugares com folga de 1 ({Plural(v.Lugares, "lugar", "lugares")})"); }
-        else if (sobra == 2) { pontos += 10; motivos.Add($"lugares com folga de 2 ({Plural(v.Lugares, "lugar", "lugares")})"); }
-        else if (sobra > 2) { pontos += 5; motivos.Add($"lugares acima do pedido ({Plural(v.Lugares, "lugar", "lugares")})"); }
+        else if (sobra == 1) { pontos += 18; motivos.Add($"{Plural(v.Lugares, "lugar", "lugares")}, acima dos {Plural(c.Lugares, "pedido", "pedidos")}"); }
+        else if (sobra == 2) { pontos += 10; motivos.Add($"{Plural(v.Lugares, "lugar", "lugares")}, acima dos {Plural(c.Lugares, "pedido", "pedidos")}"); }
+        else if (sobra > 2) { pontos += 5; motivos.Add($"{Plural(v.Lugares, "lugar", "lugares")}, acima dos {Plural(c.Lugares, "pedido", "pedidos")}"); }
         else motivos.Add($"lugares abaixo do pedido ({Plural(v.Lugares, "lugar", "lugares")} de {Plural(c.Lugares, "lugar", "lugares")})");
 
         if (!string.IsNullOrWhiteSpace(c.Cambio))
@@ -56,15 +108,7 @@ public static class RecomendacaoPontuacao
         }
         else { pontos += 7; }
 
-        var categoriaDesejada = !string.IsNullOrWhiteSpace(c.Categoria)
-            ? c.Categoria
-            : (c.Uso?.Trim().ToLowerInvariant()) switch
-            {
-                "viagem" => "Intermediario",
-                "carga" => "Utilitario",
-                "cidade" => "Economico",
-                _ => null
-            };
+        var categoriaDesejada = CategoriaDesejada(c);
         if (categoriaDesejada is not null)
         {
             if (string.Equals(v.Categoria, categoriaDesejada, StringComparison.OrdinalIgnoreCase)
@@ -96,7 +140,7 @@ public static class RecomendacaoPontuacao
                 }
                 else motivos.Add($"diária de {Moeda(v.ValorDiaria)} acima do orçamento");
             }
-            else { pontos += 8; motivos.Add($"diária de {Moeda(v.ValorDiaria)}"); }
+            else { pontos += 8; motivos.Add($"diária de {Moeda(v.ValorDiaria)} (orçamento sem limite)"); }
         }
         else motivos.Add("diária não cadastrada");
 

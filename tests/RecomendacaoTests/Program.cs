@@ -78,5 +78,36 @@ Verificar("plural e moeda em português brasileiro",
     && RecomendacaoPontuacao.Plural(2, "disponível", "disponíveis") == "2 disponíveis"
     && RecomendacaoPontuacao.Moeda(199.9m) == "R$ 199,90");
 
+// Selo por critério: câmbio/categoria diferentes aparecem como não
+// atendidos (base do aviso quando só parte dos cards atende), e
+// orçamento 0 é "sem limite", nunca critério falhado.
+var (atendidosEco, naoAtendidosEco) = RecomendacaoPontuacao.AvaliarCriterios(
+    economico, new CriteriosRecomendacao(5, "Automatico", "SUV", null, 0, "Eletrico"));
+Verificar("selo marca câmbio, categoria e motorização não atendidos",
+    naoAtendidosEco.Contains("câmbio") && naoAtendidosEco.Contains("categoria")
+    && naoAtendidosEco.Contains("motorização"));
+Verificar("orçamento 0 é sem limite e atende",
+    atendidosEco.Contains("orçamento sem limite")
+    && !naoAtendidosEco.Any(c => c.StartsWith("orçamento")));
+Verificar("atende todos os critérios quando tudo combina",
+    RecomendacaoPontuacao.AtendeTodosCriterios(economico,
+        new CriteriosRecomendacao(5, "Manual", null, "cidade", 0, "Combustao"))
+    && !RecomendacaoPontuacao.AtendeTodosCriterios(economico,
+        new CriteriosRecomendacao(5, "Automatico", null, "cidade", 0, "Combustao")));
+
+
+// Lugares é capacidade mínima: 7 lugares para pedido de 5 atende,
+// mas selo e motivo dizem explicitamente "acima dos 5 pedidos".
+var seteLugares = new VeiculoPontuavel(9, "SUV", 7, "Automatico", 300m, 0m, 2024, "Eletrico");
+var (atendidosSete, naoAtendidosSete) = RecomendacaoPontuacao.AvaliarCriterios(
+    seteLugares, new CriteriosRecomendacao(5, null, null, null, 0, "Eletrico"));
+var (_, motivosSete) = RecomendacaoPontuacao.Pontuar(
+    seteLugares, new CriteriosRecomendacao(5, null, null, null, 0, "Eletrico"));
+Verificar("selo de lugares acima do pedido é explícito e atende",
+    atendidosSete.Contains("lugares: 7, acima dos 5 pedidos")
+    && naoAtendidosSete.Count == 0);
+Verificar("motivo de lugares acima do pedido é explícito",
+    motivosSete.Any(m => m == "7 lugares, acima dos 5 pedidos"));
+
 Console.WriteLine(falhas == 0 ? "Todos os testes passaram." : $"{falhas} teste(s) falharam.");
 return falhas;

@@ -57,6 +57,10 @@ public class VeiculoRecomendadoDto
     public decimal ConsumoKmLitro { get; set; }
     public int Pontuacao { get; set; }
     public List<string> Motivos { get; set; } = new();
+    // Selo por critério (lugares, câmbio, categoria, motorização,
+    // orçamento): o que este veículo atende e o que não atende.
+    public List<string> CriteriosAtendidos { get; set; } = new();
+    public List<string> CriteriosNaoAtendidos { get; set; } = new();
 }
 
 public class RecomendacaoIaResponseDto

@@ -647,7 +647,27 @@ async function excluirComSenha(url, mensagem) {
             .filter(i => cadastro.dados[CAMPOS[i].chave] === undefined);
     }
 
-    function processarMensagemUnica(texto) {
+    // Unicidade da placa já no passo da placa: consulta a frota e,
+    // se já existir, nomeia o veículo e pede outra placa (não espera
+    // a confirmação para barrar). Se a consulta falhar, o backend
+    // continua validando na gravação.
+    async function veiculoComPlaca(placa) {
+        try {
+            const res = await fetchWithAuth(`${API}/veiculos`);
+            if (!res || !res.ok) return null;
+            const veiculos = await res.json();
+            const alvo = String(placa).toUpperCase().replace('-', '');
+            return veiculos.find(v =>
+                String(v.placa || '').toUpperCase().replace('-', '') === alvo) || null;
+        } catch (e) { return null; }
+    }
+    function mensagemPlacaDuplicada(existente) {
+        return `Essa placa já está cadastrada para o ${capitalizarTexto(existente.marca)} ` +
+            `${capitalizarTexto(existente.modelo)} ${existente.ano} ` +
+            `(placa ${placaMaiuscula(existente.placa)}). Informe outra placa.`;
+    }
+
+    async function processarMensagemUnica(texto) {
         cadastro.aguardandoMensagem = false;
         const bruto = extrairVeiculoMensagem(texto);
         CAMPOS.forEach(campo => {
@@ -656,6 +676,17 @@ async function excluirComSenha(url, mensagem) {
                 cadastro.dados[campo.chave] = campo.converter
                     ? campo.converter(String(valor)) : String(valor).trim();
         });
+        if (cadastro.dados.placa) {
+            const existente = await veiculoComPlaca(cadastro.dados.placa);
+            if (existente) {
+                delete cadastro.dados.placa;
+                cadastro.faltantes = camposFaltantes();
+                bolhaCadastro(mensagemPlacaDuplicada(existente), false);
+                cadastro.passo = cadastro.faltantes[0];
+                perguntarCampo(cadastro.passo);
+                return;
+            }
+        }
         cadastro.faltantes = camposFaltantes();
         if (cadastro.faltantes.length === 0) { mostrarResumoCadastro(); return; }
         const nomes = cadastro.faltantes.map(i => CAMPOS[i].rotulo).join(', ');
@@ -793,7 +824,7 @@ async function excluirComSenha(url, mensagem) {
             return;
         }
         if (cadastro.aguardandoMensagem) {
-            processarMensagemUnica(texto);
+            await processarMensagemUnica(texto);
             return;
         }
         if (comando === 'voltar') {
@@ -844,7 +875,17 @@ async function excluirComSenha(url, mensagem) {
             botoesCadastro(el);
             return;
         }
-        cadastro.dados[campo.chave] = campo.converter ? campo.converter(texto) : texto.trim();
+        const valorConvertido = campo.converter ? campo.converter(texto) : texto.trim();
+        if (campo.chave === 'placa') {
+            const existente = await veiculoComPlaca(valorConvertido);
+            if (existente) {
+                const el = bolhaCadastro(mensagemPlacaDuplicada(existente) +
+                    ' ' + campo.pergunta, false);
+                botoesCadastro(el);
+                return;
+            }
+        }
+        cadastro.dados[campo.chave] = valorConvertido;
         cadastro.faltantes = camposFaltantes();
         if (cadastro.editando !== null) {
             cadastro.editando = null;
