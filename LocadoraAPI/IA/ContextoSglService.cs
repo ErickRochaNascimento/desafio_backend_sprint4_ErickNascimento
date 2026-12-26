@@ -328,7 +328,13 @@ public class ContextoSglService
         var clientesCadastro = await _context.Clientes.AsNoTracking()
             .Select(c => new { c.Id, c.Nome, c.Cpf })
             .ToListAsync();
-        var nomesClientes = todasLocacoes.Select(l => l.NomeCliente)
+        // Nomes distintos direto do banco, sem o limite das 200 locações
+        // recentes: cliente que só aparece em locação antiga também entra
+        // nos candidatos da busca por sobrenome (ex.: "oliveira" precisa
+        // desambiguar cliente x funcionário, não trazer só um deles).
+        var nomesLocacoes = await _context.Locacoes.AsNoTracking()
+            .Select(l => l.NomeCliente).Distinct().ToListAsync();
+        var nomesClientes = nomesLocacoes
             .Concat(clientesCadastro.Select(c => c.Nome))
             .GroupBy(nome => Normalizar(nome))
             .Select(g => g.First())
@@ -392,16 +398,16 @@ public class ContextoSglService
         // sozinho com clareza e orientar para a tela certa. Nunca vira
         // consulta de pessoa com botão de edição, sem fontes herdadas.
         var verboAcao =
-            Contem(q, "cancela", "cancelar", "cancele") ? ("cancelar", "cancelei")
+            Contem(q, "cancela", "cancelar", "cancele") ? ("cancelar", "cancelei", "cancelo")
             : Contem(q, "conclui", "concluir", "conclua", "finaliza", "finalizar",
-                     "encerra", "encerrar") ? ("concluir", "concluí")
+                     "encerra", "encerrar") ? ("concluir", "concluí", "concluo")
             : Contem(q, "exclui", "excluir", "exclua", "apaga", "apagar", "deleta", "deletar")
-                ? ("excluir", "excluí")
-            : Contem(q, "edita", "editar", "altera", "alterar") ? ("editar", "editei")
+                ? ("excluir", "excluí", "excluo")
+            : Contem(q, "edita", "editar", "altera", "alterar") ? ("editar", "editei", "edito")
             : Contem(q, "cria", "criar", "crie", "agenda", "agendar", "reservar",
                      "alugar", "faz uma locacao", "fazer uma locacao",
-                     "nova locacao", "novo aluguel") ? ("criar", "criei")
-            : ((string, string)?)null;
+                     "nova locacao", "novo aluguel") ? ("criar", "criei", "crio")
+            : ((string, string, string)?)null;
         // Editar/excluir cadastro pelo chat também não executa: orienta
         // para a tela da entidade (quem edita/exclui é o usuário, com
         // confirmação e senha na própria tela).
@@ -418,7 +424,7 @@ public class ContextoSglService
                 new List<string> { $"Tela de {tela}" },
                 new List<AcaoChat> { new($"Abrir {tela}", url) },
                 RespostaDireta:
-                    $"Não {verboAcao.Value.Item2} nada: eu não {verboAcao.Value.Item1} " +
+                    $"Não {verboAcao.Value.Item2} nada: eu não {verboAcao.Value.Item3} " +
                     $"cadastros pelo chat. Abra a tela de {tela}, localize o cadastro " +
                     "e use o botão da própria tela, com a sua confirmação.",
                 Sugestoes: new List<string> { "Quais veículos estão disponíveis?",
@@ -430,7 +436,7 @@ public class ContextoSglService
         if (verboAcao is not null && alvoLocacao
             && !Contem(q, "cadastrar veiculo", "cadastra veiculo"))
         {
-            var (infinitivo, passado) = verboAcao.Value;
+            var (infinitivo, passado, presente) = verboAcao.Value;
             var nomePessoa = clientesCitados.Count == 1
                 ? CapitalizarAtributo(clientesCitados[0].Nome) : null;
             var locacaoPessoa = nomePessoa is null ? null
@@ -457,7 +463,7 @@ public class ContextoSglService
                 botoesAcao.Add(new AcaoChat("Abrir Locações", "/locacoes.html"));
             }
             var textoAcao =
-                $"Não {passado} nada: eu não {infinitivo} locações pelo chat. " +
+                $"Não {passado} nada: eu não {presente} locações pelo chat. " +
                 (nomePessoa is not null && locacaoPessoa is not null && infinitivo != "criar"
                     ? $"A locação #{locacaoPessoa.Id} de {nomePessoa} continua como está " +
                       $"(status {RotuloStatusLocacao(locacaoPessoa.Status)}). "
@@ -520,6 +526,67 @@ public class ContextoSglService
                 botoes,
                 RespostaDireta: textoDesambiguacao,
                 Sugestoes: new List<string> { "Quais veículos estão disponíveis?" });
+        }
+
+        // Ficha de pessoa ("quem é X?", seleção por botão ou por resposta
+        // curta): resposta direta e completa montada pelo código, no mesmo
+        // padrão nos dois caminhos — nunca ficha curta truncada do modelo.
+        // CPF, e-mail e endereço ficam fora; contatos, no cadastro.
+        if (querQuem && !querLocacoesDoFuncionario
+            && ((clientesCitados.Count == 1) || (usuariosCitados.Count == 1)))
+        {
+            var partes = new List<string>();
+            var fontesFicha = new List<string>();
+            var botoesFicha = new List<AcaoChat>();
+            if (clientesCitados.Count == 1)
+            {
+                var nomeCli = clientesCitados[0].Nome;
+                var locsCli = todasLocacoes
+                    .Where(l => Normalizar(l.NomeCliente) == Normalizar(nomeCli)).ToList();
+                var ativasCli = locsCli.Count(l => l.Status == StatusLocacao.EmAndamento);
+                var textoCli = $"{CapitalizarAtributo(nomeCli)} (cliente): " +
+                    (locsCli.Count == 0
+                        ? "ainda sem locações registradas."
+                        : $"{Plural(locsCli.Count, "locação", "locações")} " +
+                          $"registrada{(locsCli.Count == 1 ? "" : "s")}, " +
+                          $"{Plural(ativasCli, "em andamento", "em andamento")}.\n" +
+                          $"Última locação:\n{LinhaLocacao(locsCli[0])}");
+                partes.Add(textoCli);
+                fontesFicha.Add(locsCli.Count > 0
+                    ? $"Locação #{locsCli[0].Id}"
+                    : $"Cliente {CapitalizarAtributo(nomeCli)}");
+                var cpfCli = locsCli.Count > 0
+                    ? locsCli[0].CpfCliente
+                    : clientesCadastro.FirstOrDefault(c =>
+                        Normalizar(c.Nome) == Normalizar(nomeCli))?.Cpf ?? string.Empty;
+                botoesFicha.Add(new AcaoChat("Editar cliente",
+                    $"/clientes.html?editarCpf={cpfCli}"));
+            }
+            if (usuariosCitados.Count == 1)
+            {
+                var uFicha = usuariosCitados[0];
+                var regsFicha = todasLocacoes.Where(l => l.UsuarioId == uFicha.Id).ToList();
+                var textoFunc = $"{CapitalizarAtributo(uFicha.Nome)} " +
+                    $"(funcionário, {RotuloPerfil(uFicha.Perfil)}): " +
+                    $"{Plural(regsFicha.Count, "locação", "locações")} " +
+                    $"registrada{(regsFicha.Count == 1 ? "" : "s")} por ele." +
+                    (regsFicha.Count > 0
+                        ? $"\nÚltima locação registrada por ele:\n{LinhaLocacao(regsFicha[0])}"
+                        : string.Empty);
+                partes.Add(textoFunc);
+                fontesFicha.Add($"Funcionário {CapitalizarAtributo(uFicha.Nome)}");
+                botoesFicha.Add(new AcaoChat("Editar funcionário",
+                    $"/funcionarios.html?editarId={uFicha.Id}"));
+            }
+            return new ContextoRecuperado(string.Empty, fontesFicha, botoesFicha,
+                RespostaDireta: string.Join("\n", partes) +
+                    "\nOs contatos ficam no cadastro. Quer que eu abra o cadastro " +
+                    "para você mudar algum dado?",
+                Sugestoes: new List<string>
+                {
+                    "Quais são as locações em andamento?",
+                    "Quais veículos estão disponíveis?"
+                });
         }
 
         // Consultas agregadas a partir dos dados: locação mais cara /
