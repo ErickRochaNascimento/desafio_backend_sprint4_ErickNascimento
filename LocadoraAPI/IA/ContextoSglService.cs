@@ -885,13 +885,44 @@ public class ContextoSglService
                 .Concat(motorizacaoCitada == null
                     ? Enumerable.Empty<string>()
                     : new[] { RotuloMotorizacao(motorizacaoCitada.Value) }));
-            sb.AppendLine(filtrados.Count == 0
-                ? $"Cabecalho da resposta: Não há veículos {rotulo} cadastrados."
-                : $"Cabecalho da resposta: Encontrei {Plural(filtrados.Count, "veículo", "veículos")} ({rotulo}), " +
-                  $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:");
-            foreach (var v in filtrados.Take(30))
-                sb.AppendLine(LinhaVeiculo(v) + $" [Veículos {rotulo}]");
-            fontes.Add($"Veículos {rotulo} ({filtrados.Count})");
+            // Escopo pela intenção: pergunta de veículo filtrada por
+            // marca/cor/motorização/status responde só com a lista
+            // filtrada (resposta direta, sem passar pelo modelo), para
+            // não emendar a seção de locações em andamento nem fontes
+            // alheias. Veículo alugado traz a locação atual; reserva
+            // futura é dita como "reservado a partir de", não como
+            // aluguel em andamento.
+            var pedeAlugados = Contem(q, "alugad");
+            var cabecalhoFiltrados = filtrados.Count == 0
+                ? (pedeAlugados
+                    ? $"Não há veículos {rotulo} alugados no momento."
+                    : $"Não há veículos {rotulo} cadastrados.")
+                : pedeAlugados
+                    ? $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} ({rotulo}) " +
+                      $"{(filtrados.Count == 1 ? "alugado" : "alugados")}:"
+                    : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} ({rotulo}), " +
+                      $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
+            var linhasFiltrados = filtrados.Take(30)
+                .Select(v => LinhaVeiculoComLocacao(v, todasLocacoes, hoje) +
+                             $" [Veículos {rotulo}]");
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Veículos {rotulo} ({filtrados.Count})" },
+                new List<AcaoChat>
+                {
+                    new("Ver veículos disponíveis",
+                        "pergunta:Quais veículos estão disponíveis?"),
+                    new("Abrir Locações", "/locacoes.html")
+                },
+                RespostaDireta: cabecalhoFiltrados
+                    + (filtrados.Count > 0
+                        ? "\n" + string.Join("\n", linhasFiltrados)
+                        : string.Empty)
+                    + "\nQuer ver os veículos disponíveis ou as locações em andamento?",
+                Sugestoes: new List<string>
+                {
+                    "Quais veículos estão disponíveis?",
+                    "Quais são as locações em andamento?"
+                });
         }
         else if (querFrotaCompleta)
         {
@@ -917,13 +948,34 @@ public class ContextoSglService
 
         if (querAlugadosVeiculos && !querCorOuMarca)
         {
-            sb.AppendLine(alugados.Count == 0
-                ? "Cabecalho da resposta: Não há veículos alugados no momento."
-                : $"Cabecalho da resposta: Tem {Plural(alugados.Count, "veículo alugado", "veículos alugados")}, segue:");
-            foreach (var v in alugados.Take(20))
-                sb.AppendLine(LinhaVeiculo(v) + " [Veículos alugados]");
-            fontes.Add(alugados.Count == 0 ? "Resumo da frota"
-                : $"Veículos alugados ({alugados.Count})");
+            // Mesmo escopo da lista filtrada: só os veículos alugados,
+            // cada um com a locação atual ou a reserva futura, sem a
+            // lista geral de locações em andamento.
+            var linhasAlugados = alugados.Take(20)
+                .Select(v => LinhaVeiculoComLocacao(v, todasLocacoes, hoje) +
+                             " [Veículos alugados]");
+            return new ContextoRecuperado(string.Empty,
+                new List<string>
+                {
+                    alugados.Count == 0 ? "Resumo da frota"
+                        : $"Veículos alugados ({alugados.Count})"
+                },
+                new List<AcaoChat>
+                {
+                    new("Ver veículos disponíveis",
+                        "pergunta:Quais veículos estão disponíveis?"),
+                    new("Abrir Locações", "/locacoes.html")
+                },
+                RespostaDireta: (alugados.Count == 0
+                    ? "Não há veículos alugados no momento."
+                    : $"Tem {Plural(alugados.Count, "veículo alugado", "veículos alugados")}:\n" +
+                      string.Join("\n", linhasAlugados))
+                    + "\nQuer ver os veículos disponíveis ou as locações em andamento?",
+                Sugestoes: new List<string>
+                {
+                    "Quais veículos estão disponíveis?",
+                    "Quais são as locações em andamento?"
+                });
         }
 
         if (querManutencao)
@@ -1063,7 +1115,13 @@ public class ContextoSglService
 
         // Com um cliente citado, a lista geral de ativas só entra se pedida
         // explicitamente; senão a fonte traz só as locações desse cliente.
+        // Pergunta de veículo (filtrada ou por status) também não traz a
+        // lista geral: "alugados" falando de veículo não é pedido de
+        // locações. A seção só entra com pedido explícito de locações.
+        var querLocacoesExplicito = Contem(q, "locacao", "locacoes",
+            "andamento", "ativa", "ativas");
         if (querLocacoes && !querPendentes && !querConcluidas && !querCanceladas
+            && (querLocacoesExplicito || (!querCorOuMarca && !querAlugadosVeiculos))
             && !querLocacoesDoFuncionario
             && (!clienteCitado || querAtivasExplicito)
             && (!querDevolucoes || querAtivasExplicito))
@@ -1249,6 +1307,44 @@ public class ContextoSglService
         return $"- {CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {CapitalizarAtributo(v.Cor)} | " +
            $"{RotuloCategoria(v.Categoria)} | {Plural(v.Lugares, "lugar", "lugares")} | {RotuloCambio(v.Cambio)} | {RotuloMotorizacao(v.Motorizacao)} | " +
            $"{RecomendacaoPontuacao.Moeda(v.ValorDiaria)}/dia | {consumo} | {RotuloStatus(v.Status)}";
+    }
+
+    // Linha do veículo enriquecida com a locação atual quando ele está
+    // alugado: cliente e devolução prevista. Se a locação ainda vai
+    // começar, é reserva futura: "Reservado a partir de DD/MM/AAAA
+    // para <cliente>", nunca "alugado em andamento".
+    private static string LinhaVeiculoComLocacao(Veiculo v,
+        List<Locacao> locacoes, DateTime hoje)
+    {
+        var linha = LinhaVeiculo(v);
+        if (v.Status != StatusVeiculo.Alugado)
+            return linha;
+        var candidatas = locacoes
+            .Where(l => l.VeiculoId == v.Id
+                && (l.Status == StatusLocacao.EmAndamento
+                    || l.Status == StatusLocacao.Pendente))
+            .OrderBy(l => l.DataInicio)
+            .ToList();
+        var atual = candidatas
+            .Where(l => l.DataInicio.Date <= hoje)
+            .OrderByDescending(l => l.DataInicio)
+            .FirstOrDefault();
+        if (atual is not null)
+            return linha + $" | com {CapitalizarAtributo(atual.NomeCliente)}, " +
+                   $"devolução prevista {atual.DataDevolucaoPrevista:dd/MM/yyyy}" +
+                   (atual.DataDevolucaoPrevista.Date < hoje ? " (vencida)" : string.Empty);
+        var futura = candidatas.FirstOrDefault(l => l.DataInicio.Date > hoje);
+        if (futura is not null)
+        {
+            var semStatus = linha.EndsWith(" | Alugado", StringComparison.Ordinal)
+                ? linha[..^" | Alugado".Length]
+                : linha;
+            return semStatus +
+                   $" | Reservado a partir de {futura.DataInicio:dd/MM/yyyy} " +
+                   $"para {CapitalizarAtributo(futura.NomeCliente)}, " +
+                   $"devolução prevista {futura.DataDevolucaoPrevista:dd/MM/yyyy}";
+        }
+        return linha + " | sem locação em andamento registrada";
     }
 
     private static string RotuloStatus(StatusVeiculo status)
