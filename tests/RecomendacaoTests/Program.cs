@@ -65,5 +65,18 @@ Verificar("híbrido pontua mais quando o tipo pedido é híbrido",
 var (pontosUtilitario, _) = RecomendacaoPontuacao.Pontuar(utilitario, criteriosCidade);
 Verificar("quem não atende pontua menos que quem atende", pontosUtilitario < pontosEco);
 
+// Motorização pedida é filtro: combustão não atende pedido elétrico
+// (a tela avisa e mostra os mais próximos, nunca em silêncio).
+Verificar("filtro exclui motorização diferente da pedida",
+    !RecomendacaoPontuacao.AtendeFiltro(economico, criteriosEletrico)
+    && RecomendacaoPontuacao.AtendeFiltro(perfeito, criteriosEletrico));
+Verificar("motivos do elétrico não citam km/l",
+    !motivosEletrico.Any(m => m.Contains("km/l")));
+Verificar("plural e moeda em português brasileiro",
+    RecomendacaoPontuacao.Plural(1, "veículo encontrado", "veículos encontrados")
+        == "1 veículo encontrado"
+    && RecomendacaoPontuacao.Plural(2, "disponível", "disponíveis") == "2 disponíveis"
+    && RecomendacaoPontuacao.Moeda(199.9m) == "R$ 199,90");
+
 Console.WriteLine(falhas == 0 ? "Todos os testes passaram." : $"{falhas} teste(s) falharam.");
 return falhas;

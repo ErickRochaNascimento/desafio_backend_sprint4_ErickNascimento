@@ -21,6 +21,9 @@ public class ChatIaResponseDto
     // Botoes de acao exibidos na conversa (ex.: editar a entidade citada).
     // O chat apenas leva a tela; quem edita e o usuario.
     public List<AcaoChatDto> Acoes { get; set; } = new();
+    // Perguntas de acompanhamento sugeridas (clicáveis na tela).
+    // O assistente sugere o próximo passo, mas nunca executa sozinho.
+    public List<string> Sugestoes { get; set; } = new();
     public bool IaDisponivel { get; set; }
     public string Modelo { get; set; } = string.Empty;
 }
@@ -62,6 +65,9 @@ public class RecomendacaoIaResponseDto
     // Verdadeiro quando nenhum disponível atendeu a todos os critérios
     // e os veículos mostrados são apenas os mais próximos.
     public bool Aproximado { get; set; }
+    // Aviso explícito quando algum critério pedido (ex.: motorização
+    // elétrica) não foi atendido e os veículos são os mais próximos.
+    public string? Aviso { get; set; }
     public bool IaDisponivel { get; set; }
     public string Modelo { get; set; } = string.Empty;
     public List<VeiculoRecomendadoDto> Veiculos { get; set; } = new();

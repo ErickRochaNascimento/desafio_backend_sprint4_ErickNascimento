@@ -317,7 +317,7 @@
                     <td>${new Date(l.dataInicio).toLocaleDateString('pt-BR')}</td>
                     <td>${new Date(l.dataDevolucaoPrevista).toLocaleDateString('pt-BR')}</td>
                     <td>${badgeStatus[l.status] || l.status}</td>
-                    <td>R$ ${Number(l.valorTotal ?? 0).toFixed(2)}<br>
+                    <td>${moeda(l.valorTotal)}<br>
                         <small class="text-muted">${l.diarias ?? ''} diária(s)</small></td>
                     <td class="text-end">${acoes}${cancelar}${excluir}</td>
                 </tr>`;
@@ -359,8 +359,8 @@
             const diarias = Math.max(1, Math.ceil((fim - inicio) / 86400000));
             const total = diarias * Number(veiculo.valorDiaria ?? 0);
             caixaValor.textContent =
-                `Valor da locação: R$ ${total.toFixed(2)} ` +
-                `(${diarias} diária(s) x R$ ${Number(veiculo.valorDiaria ?? 0).toFixed(2)})`;
+                `Valor da locação: ${moeda(total)} ` +
+                `(${plural(diarias, 'diária', 'diárias')} x ${moeda(veiculo.valorDiaria)})`;
             caixaValor.classList.remove('d-none');
         }
 
@@ -382,7 +382,7 @@
                 ? '<option value="">Informe primeiro o período</option>'
                 : lista.length
                     ? '<option value="">Selecione um veículo livre no período</option>' +
-                      lista.map(v => `<option value="${v.id}">${capitalizar(v.marca)} ${capitalizar(v.modelo)} (${v.ano}) - ${placaMaiuscula(v.placa)} - R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}/dia</option>`).join('')
+                      lista.map(v => `<option value="${v.id}">${capitalizar(v.marca)} ${capitalizar(v.modelo)} (${v.ano}) - ${placaMaiuscula(v.placa)} - ${moeda(v.valorDiaria)}/dia</option>`).join('')
                     : '<option value="">Nenhum veículo livre no período</option>';
 
             // Mantem a selecao se ela continua livre; se o periodo

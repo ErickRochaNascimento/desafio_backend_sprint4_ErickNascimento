@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace LocadoraAPI.IA;
 
 /// <summary>Dados mínimos de um veículo para a pontuação (sem depender do EF Core).</summary>
@@ -25,6 +27,12 @@ public static class RecomendacaoPontuacao
     {
         if (v.Lugares < c.Lugares) return false;
         if (c.OrcamentoDiaria > 0 && v.ValorDiaria > c.OrcamentoDiaria) return false;
+        // Motorização pedida é critério de filtro: se nenhum veículo
+        // daquele tipo atender, a tela avisa e mostra os mais próximos,
+        // em vez de devolver outro tipo em silêncio.
+        if (!string.IsNullOrWhiteSpace(c.Motorizacao)
+            && !string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase))
+            return false;
         return true;
     }
 
@@ -34,11 +42,11 @@ public static class RecomendacaoPontuacao
         var pontos = 0;
 
         var sobra = v.Lugares - c.Lugares;
-        if (sobra == 0) { pontos += 25; motivos.Add($"lugares exatos ({v.Lugares})"); }
-        else if (sobra == 1) { pontos += 18; motivos.Add($"lugares com folga de 1 ({v.Lugares})"); }
-        else if (sobra == 2) { pontos += 10; motivos.Add($"lugares com folga de 2 ({v.Lugares})"); }
-        else if (sobra > 2) { pontos += 5; motivos.Add($"lugares acima do pedido ({v.Lugares})"); }
-        else motivos.Add($"lugares abaixo do pedido ({v.Lugares} de {c.Lugares})");
+        if (sobra == 0) { pontos += 25; motivos.Add($"lugares exatos ({Plural(v.Lugares, "lugar", "lugares")})"); }
+        else if (sobra == 1) { pontos += 18; motivos.Add($"lugares com folga de 1 ({Plural(v.Lugares, "lugar", "lugares")})"); }
+        else if (sobra == 2) { pontos += 10; motivos.Add($"lugares com folga de 2 ({Plural(v.Lugares, "lugar", "lugares")})"); }
+        else if (sobra > 2) { pontos += 5; motivos.Add($"lugares acima do pedido ({Plural(v.Lugares, "lugar", "lugares")})"); }
+        else motivos.Add($"lugares abaixo do pedido ({Plural(v.Lugares, "lugar", "lugares")} de {Plural(c.Lugares, "lugar", "lugares")})");
 
         if (!string.IsNullOrWhiteSpace(c.Cambio))
         {
@@ -84,17 +92,21 @@ public static class RecomendacaoPontuacao
                 {
                     var proporcao = (double)(v.ValorDiaria / c.OrcamentoDiaria);
                     pontos += 5 + (int)Math.Round((1 - proporcao) * 10);
-                    motivos.Add($"diária de R$ {v.ValorDiaria:0.00} dentro do orçamento");
+                    motivos.Add($"diária de {Moeda(v.ValorDiaria)} dentro do orçamento");
                 }
-                else motivos.Add($"diária de R$ {v.ValorDiaria:0.00} acima do orçamento");
+                else motivos.Add($"diária de {Moeda(v.ValorDiaria)} acima do orçamento");
             }
-            else { pontos += 8; motivos.Add($"diária de R$ {v.ValorDiaria:0.00}"); }
+            else { pontos += 8; motivos.Add($"diária de {Moeda(v.ValorDiaria)}"); }
         }
         else motivos.Add("diária não cadastrada");
 
-        if (v.ConsumoKmLitro >= 14) { pontos += 12; motivos.Add($"consumo econômico ({v.ConsumoKmLitro:0.0} km/l)"); }
-        else if (v.ConsumoKmLitro >= 11) { pontos += 8; motivos.Add($"consumo razoável ({v.ConsumoKmLitro:0.0} km/l)"); }
-        else if (v.ConsumoKmLitro > 0) { pontos += 4; motivos.Add($"consumo de {v.ConsumoKmLitro:0.0} km/l"); }
+        // Veículo elétrico não tem consumo em km/l: pontua pela
+        // eficiência sem exibir unidade inadequada.
+        if (string.Equals(v.Motorizacao, "Eletrico", StringComparison.OrdinalIgnoreCase))
+        { pontos += 12; motivos.Add("eficiência de veículo elétrico"); }
+        else if (v.ConsumoKmLitro >= 14) { pontos += 12; motivos.Add($"consumo econômico ({Numero(v.ConsumoKmLitro)} km/l)"); }
+        else if (v.ConsumoKmLitro >= 11) { pontos += 8; motivos.Add($"consumo razoável ({Numero(v.ConsumoKmLitro)} km/l)"); }
+        else if (v.ConsumoKmLitro > 0) { pontos += 4; motivos.Add($"consumo de {Numero(v.ConsumoKmLitro)} km/l"); }
 
         if (v.Ano >= 2022) { pontos += 8; motivos.Add($"ano {v.Ano}"); }
         else if (v.Ano >= 2019) { pontos += 5; motivos.Add($"ano {v.Ano}"); }
@@ -102,6 +114,17 @@ public static class RecomendacaoPontuacao
 
         return (Math.Clamp(pontos, 0, 100), motivos);
     }
+
+    // Plural correto em português: "1 lugar", "5 lugares".
+    public static string Plural(int quantidade, string singular, string plural)
+        => $"{quantidade} {(quantidade == 1 ? singular : plural)}";
+
+    // Moeda e número no padrão brasileiro: R$ 199,90 e 14,5.
+    public static string Moeda(decimal valor)
+        => "R$ " + valor.ToString("N2", CultureInfo.GetCultureInfo("pt-BR"));
+
+    public static string Numero(decimal valor)
+        => valor.ToString("0.0", CultureInfo.GetCultureInfo("pt-BR"));
 
     // Atributos sempre capitalizados na exibição.
     public static string RotuloMotorizacao(string? motorizacao)

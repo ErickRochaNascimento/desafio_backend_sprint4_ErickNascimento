@@ -225,11 +225,11 @@
                             <td>${escaparTexto(capitalizar(v.marca))}</td>
                             <td>${v.ano}</td>
                             <td>${escaparTexto(capitalizar(v.cor))}</td>
-                            <td>${escaparTexto(capitalizar(v.categoria ?? 'Economico'))}</td>
+                            <td>${escaparTexto(({ Economico: 'Econômico', Intermediario: 'Intermediário', Utilitario: 'Utilitário', SUV: 'SUV' })[v.categoria] ?? capitalizar(v.categoria ?? 'Economico'))}</td>
                             <td>${v.lugares ?? 5}</td>
-                            <td>${escaparTexto(capitalizar(v.cambio ?? 'Manual'))}</td>
+                            <td>${escaparTexto(v.cambio === 'Automatico' ? 'Automático' : 'Manual')}</td>
                             <td>${escaparTexto(rotuloMotorizacao[v.motorizacao] ?? 'Combustão')}</td>
-                            <td>R$ ${Number(v.valorDiaria ?? 0).toFixed(2)}</td>
+                            <td>${moeda(v.valorDiaria)}</td>
                             <td>${badgeStatus[v.status] || v.status}</td>
                             <td>${v.ultimoEditorNome
                                 ? `${escaparTexto(capitalizar(v.ultimoEditorNome))}<br><small class="text-muted">${v.editadoEm ? new Date(v.editadoEm).toLocaleDateString('pt-BR') : ''}</small>`

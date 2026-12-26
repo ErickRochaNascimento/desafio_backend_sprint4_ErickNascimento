@@ -164,6 +164,14 @@ function dataBuscavel(valor) {
     if (isNaN(d)) return String(valor);
     return `${d.toLocaleDateString('pt-BR')} ${d.toISOString().slice(0, 10)}`;
 }
+// Plural correto e moeda no padrão brasileiro (R$ 199,90).
+function plural(quantidade, singular, pluralTexto) {
+    return `${quantidade} ${quantidade === 1 ? singular : pluralTexto}`;
+}
+function moeda(valor) {
+    return Number(valor ?? 0).toLocaleString('pt-BR',
+        { style: 'currency', currency: 'BRL' });
+}
 function numeroBuscavel(valor) {
     const n = Number(valor ?? 0);
     return `${n} ${n.toFixed(2)} ${n.toFixed(2).replace('.', ',')}`;
@@ -187,7 +195,7 @@ function criarPaginacao(elementoTopoId, elementoBaixoId, aoMudar) {
                     ${[15, 30, 50].map(n =>
                         `<option value="${n}"${n === estado.porPagina ? ' selected' : ''}>${n}</option>`).join('')}
                 </select>
-                <span class="small text-muted">${estado.total} registro(s)</span>
+                <span class="small text-muted">${plural(estado.total, 'registro', 'registros')}</span>
             </div>`;
             topo.querySelector('[data-pag-select]').addEventListener('change', e => {
                 estado.porPagina = parseInt(e.target.value) || 15;
@@ -199,7 +207,7 @@ function criarPaginacao(elementoTopoId, elementoBaixoId, aoMudar) {
         if (baixo) {
             baixo.innerHTML = `
             <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
-                <span class="small text-muted">${estado.total} registro(s)</span>
+                <span class="small text-muted">${plural(estado.total, 'registro', 'registros')}</span>
                 <div class="ms-auto d-flex align-items-center gap-1">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-pag="anterior"
                         ${estado.pagina <= 1 ? 'disabled' : ''}>Anterior</button>
@@ -394,7 +402,7 @@ async function excluirComSenha(url, mensagem) {
         div.textContent = texto ?? '';
         return div.innerHTML;
     }
-    function bolha(texto, doUsuario, fontes, acoes) {
+    function bolha(texto, doUsuario, fontes, acoes, sugestoes) {
         const el = document.createElement('div');
         el.className = 'sgl-msg ' + (doUsuario ? 'sgl-msg-usuario' : 'sgl-msg-assistente');
         el.innerHTML = escapar(texto) + (fontes && fontes.length
@@ -406,6 +414,20 @@ async function excluirComSenha(url, mensagem) {
             const botoes = document.createElement('div');
             botoes.className = 'mt-2 d-flex flex-wrap gap-2';
             acoes.forEach(a => {
+                // Ação "pergunta:..." é botão clicável da desambiguação:
+                // envia aquela pergunta no chat, sem sair da tela.
+                if ((a.url || '').startsWith('pergunta:')) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn btn-sm btn-outline-dark';
+                    btn.textContent = a.rotulo;
+                    btn.addEventListener('click', () => {
+                        entrada.value = a.url.slice('pergunta:'.length);
+                        enviar();
+                    });
+                    botoes.appendChild(btn);
+                    return;
+                }
                 const link = document.createElement('a');
                 link.className = 'btn btn-sm btn-outline-dark';
                 link.href = a.url;
@@ -414,8 +436,36 @@ async function excluirComSenha(url, mensagem) {
             });
             el.appendChild(botoes);
         }
+        // Perguntas de acompanhamento sugeridas (proatividade):
+        // clicar envia a pergunta; nada é executado sozinho.
+        if (sugestoes && sugestoes.length) {
+            const chips = document.createElement('div');
+            chips.className = 'mt-2 d-flex flex-wrap gap-1';
+            sugestoes.forEach(s => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'btn btn-sm btn-outline-secondary rounded-pill';
+                chip.textContent = s;
+                chip.addEventListener('click', () => {
+                    entrada.value = s;
+                    enviar();
+                });
+                chips.appendChild(chip);
+            });
+            el.appendChild(chips);
+        }
         caixa.appendChild(el);
         caixa.scrollTop = caixa.scrollHeight;
+        return el;
+    }
+    // Mensagem do fluxo guiado de cadastro: entra no histórico da
+    // sessão para continuar visível ao trocar de tela.
+    function bolhaCadastro(texto, doUsuario) {
+        const el = bolha(texto, doUsuario);
+        historico.push({ cadastro: true, doUsuario: !!doUsuario,
+                         pergunta: doUsuario ? texto : '',
+                         resposta: doUsuario ? '' : texto });
+        salvarSessao();
         return el;
     }
     function salvarSessao() {
@@ -423,10 +473,19 @@ async function excluirComSenha(url, mensagem) {
     }
     function boasVindas() {
         bolha('Olá! Pergunte sobre clientes, veículos, locações, devoluções e vencidas. ' +
-              'Para cadastrar um veículo, escreva "cadastrar veículo".', false);
+              'Para avaliar qualidade e custo-benefício, use a Recomendação de veículo ' +
+              'na tela inicial. Para cadastrar um veículo, escreva "cadastrar veículo".',
+              false, null,
+              [{ rotulo: 'Ir para a Recomendação', url: '/dashboard.html#recomendacao' }],
+              ['Quais veículos estão disponíveis?',
+               'Quais são as locações em andamento?', 'Cadastrar veículo']);
     }
     if (historico.length === 0) boasVindas();
-    historico.forEach(h => { bolha(h.pergunta, true); bolha(h.resposta, false, h.fontes, h.acoes); });
+    historico.forEach(h => {
+        if (h.cadastro) { bolha(h.doUsuario ? h.pergunta : h.resposta, h.doUsuario); return; }
+        bolha(h.pergunta, true);
+        bolha(h.resposta, false, h.fontes, h.acoes, h.sugestoes);
+    });
 
     botao.addEventListener('click', () => { painel.classList.add('aberto'); entrada.focus(); });
     painel.querySelector('#sglChatFechar').addEventListener('click', () => painel.classList.remove('aberto'));
@@ -451,22 +510,22 @@ async function excluirComSenha(url, mensagem) {
           converter: v => v.trim().toUpperCase().replace('-', '') },
         { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?', validar: v => v.trim().length > 0, converter: capitalizarTexto },
         { chave: 'categoria', rotulo: 'Categoria',
-          pergunta: 'Qual é a categoria? Economico, Intermediario, SUV ou Utilitario',
+          pergunta: 'Qual é a categoria? Econômico, Intermediário, SUV ou Utilitário',
           validar: v => ['economico', 'intermediario', 'suv', 'utilitario'].includes(normalizarBusca(v)),
           converter: v => ({ economico: 'Economico', intermediario: 'Intermediario', suv: 'SUV', utilitario: 'Utilitario' })[normalizarBusca(v)] },
         { chave: 'lugares', rotulo: 'Lugares', pergunta: 'Quantos lugares? (ex.: 5)',
           validar: v => /^\d+$/.test(v) && +v >= 1 && +v <= 20, converter: v => parseInt(v) },
-        { chave: 'cambio', rotulo: 'Câmbio', pergunta: 'Câmbio Manual ou Automatico?',
+        { chave: 'cambio', rotulo: 'Câmbio', pergunta: 'Câmbio Manual ou Automático?',
           validar: v => ['manual', 'automatico'].includes(normalizarBusca(v)),
           converter: v => normalizarBusca(v).startsWith('manual') ? 'Manual' : 'Automatico' },
         { chave: 'motorizacao', rotulo: 'Motorização',
           pergunta: 'Qual é o tipo de motorização? Híbrido, Elétrico ou Combustão',
           validar: v => ['hibrido', 'eletrico', 'combustao'].includes(normalizarBusca(v)),
           converter: v => ({ hibrido: 'Hibrido', eletrico: 'Eletrico', combustao: 'Combustao' })[normalizarBusca(v)] },
-        { chave: 'valorDiaria', rotulo: 'Diária (R$)', pergunta: 'Qual é o valor da diária em reais? (ex.: 119.90)',
+        { chave: 'valorDiaria', rotulo: 'Diária (R$)', pergunta: 'Qual é o valor da diária em reais? (ex.: 119,90)',
           validar: v => !isNaN(parseFloat(v.replace(',', '.'))) && parseFloat(v.replace(',', '.')) >= 0,
           converter: v => parseFloat(v.replace(',', '.')) },
-        { chave: 'consumoKmLitro', rotulo: 'Consumo (km/l)', pergunta: 'Qual é o consumo em km/l? (ex.: 14.5)',
+        { chave: 'consumoKmLitro', rotulo: 'Consumo (km/l)', pergunta: 'Qual é o consumo em km/l? Para elétrico, pode informar 0. (ex.: 14,5)',
           validar: v => !isNaN(parseFloat(v.replace(',', '.'))) && parseFloat(v.replace(',', '.')) >= 0,
           converter: v => parseFloat(v.replace(',', '.')) }
     ];
@@ -487,7 +546,7 @@ async function excluirComSenha(url, mensagem) {
     function iniciarCadastro() {
         cadastro = { modo: 'escolha', passo: 0, dados: {}, editando: null,
                      aguardandoConfirmacao: false, aguardandoMensagem: false, faltantes: [] };
-        const el = bolha('Vamos cadastrar um veículo. Como você prefere?\n' +
+        const el = bolhaCadastro('Vamos cadastrar um veículo. Como você prefere?\n' +
               'Uma mensagem só: manda todas as informações de uma vez.\n' +
               'Passo a passo: uma pergunta por vez, com "voltar" para corrigir.', false);
         const botoes = document.createElement('div');
@@ -508,7 +567,7 @@ async function excluirComSenha(url, mensagem) {
     function iniciarPassoAPasso() {
         cadastro.modo = 'passo';
         cadastro.passo = 0;
-        const el = bolha('Responda uma pergunta por vez; escreva "voltar" para ' +
+        const el = bolhaCadastro('Responda uma pergunta por vez; escreva "voltar" para ' +
               'corrigir a resposta anterior ou "cancelar" para desistir.\n' +
               CAMPOS[0].pergunta, false);
         botoesCadastro(el);
@@ -517,7 +576,7 @@ async function excluirComSenha(url, mensagem) {
     function iniciarMensagemUnica() {
         cadastro.modo = 'mensagem';
         cadastro.aguardandoMensagem = true;
-        const el = bolha('Pode mandar tudo em uma mensagem só, com ou sem rótulos. Exemplo:\n' +
+        const el = bolhaCadastro('Pode mandar tudo em uma mensagem só, com ou sem rótulos. Exemplo:\n' +
               'Fiat, Mobi, 2024, ABC1D23, Branco, Econômico, 5 lugares, Manual, ' +
               'Combustão, diária 119,90, consumo 14,5\n' +
               'Se faltar algo ou algum valor estiver inválido, pergunto só esse campo. ' +
@@ -600,7 +659,7 @@ async function excluirComSenha(url, mensagem) {
         cadastro.faltantes = camposFaltantes();
         if (cadastro.faltantes.length === 0) { mostrarResumoCadastro(); return; }
         const nomes = cadastro.faltantes.map(i => CAMPOS[i].rotulo).join(', ');
-        bolha('Recebi a maior parte. Falta confirmar: ' + nomes + '.', false);
+        bolhaCadastro('Recebi a maior parte. Falta confirmar: ' + nomes + '.', false);
         cadastro.passo = cadastro.faltantes[0];
         perguntarCampo(cadastro.passo);
     }
@@ -627,7 +686,7 @@ async function excluirComSenha(url, mensagem) {
     function perguntarCampo(indice) {
         const campo = CAMPOS[indice];
         const atual = cadastro.dados[campo.chave];
-        const el = bolha(campo.pergunta +
+        const el = bolhaCadastro(campo.pergunta +
             (atual !== undefined ? ` (atual: ${exibirValor(atual)})` : ''), false);
         botoesCadastro(el);
     }
@@ -636,8 +695,18 @@ async function excluirComSenha(url, mensagem) {
         cadastro.aguardandoConfirmacao = true;
         cadastro.editando = null;
         const d = cadastro.dados;
-        const resumo = CAMPOS.map(c => `${c.rotulo}: ${exibirValor(d[c.chave])}`).join('\n');
-        const el = bolha('Confira os dados do veículo:\n' + resumo +
+        const resumo = CAMPOS.map(c => {
+            let valor = exibirValor(d[c.chave]);
+            if (c.chave === 'valorDiaria') valor = moeda(d[c.chave]);
+            if (c.chave === 'lugares') valor = plural(d[c.chave], 'lugar', 'lugares');
+            if (c.chave === 'consumoKmLitro')
+                valor = d.motorizacao === 'Eletrico'
+                    ? 'não se aplica (veículo elétrico)'
+                    : Number(d[c.chave]).toLocaleString('pt-BR',
+                        { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km/l';
+            return `${c.rotulo}: ${valor}`;
+        }).join('\n');
+        const el = bolhaCadastro('Confira os dados do veículo:\n' + resumo +
             '\nNada foi gravado ainda: confirme para salvar ou edite algum campo.', false);
         const botoes = document.createElement('div');
         botoes.className = 'mt-2 d-flex flex-wrap gap-2';
@@ -649,7 +718,7 @@ async function excluirComSenha(url, mensagem) {
         const [btnConfirmar, btnEditar, btnCancelar] = botoes.querySelectorAll('button');
         btnCancelar.addEventListener('click', () => {
             botoes.remove(); cadastro = null;
-            bolha('Cadastro cancelado. Nada foi gravado.', false);
+            bolhaCadastro('Cadastro cancelado. Nada foi gravado.', false);
         });
         btnEditar.addEventListener('click', () => { botoes.remove(); escolherCampoEditar(); });
         btnConfirmar.addEventListener('click', async () => {
@@ -660,7 +729,7 @@ async function excluirComSenha(url, mensagem) {
 
     function escolherCampoEditar() {
         cadastro.aguardandoConfirmacao = false;
-        const el = bolha('Qual campo você quer editar?', false);
+        const el = bolhaCadastro('Qual campo você quer editar?', false);
         const botoes = document.createElement('div');
         botoes.className = 'mt-2 d-flex flex-wrap gap-2';
         CAMPOS.forEach((c, i) => {
@@ -694,15 +763,15 @@ async function excluirComSenha(url, mensagem) {
             });
             if (res && res.ok) {
                 const v = await res.json();
-                bolha(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
+                bolhaCadastro(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
                       `status ${capitalizarTexto(v.status)}. Ele já aparece na tela de veículos.`, false);
             } else {
                 let mensagem = 'Não foi possível cadastrar o veículo.';
                 try { const erro = await res.json(); if (erro.mensagem) mensagem = erro.mensagem; } catch (e) { }
-                bolha(mensagem + ' Confira os dados e tente de novo com "cadastrar veículo".', false);
+                bolhaCadastro(mensagem + ' Confira os dados e tente de novo com "cadastrar veículo".', false);
             }
         } catch (e) {
-            bolha('Não foi possível cadastrar o veículo agora. Tente novamente.', false);
+            bolhaCadastro('Não foi possível cadastrar o veículo agora. Tente novamente.', false);
         }
     }
 
@@ -710,7 +779,7 @@ async function excluirComSenha(url, mensagem) {
         const comando = normalizarBusca(texto);
         if (comando === 'cancelar') {
             cadastro = null;
-            bolha('Cadastro cancelado. Nada foi gravado.', false);
+            bolhaCadastro('Cadastro cancelado. Nada foi gravado.', false);
             return;
         }
         if (cadastro.modo === 'escolha') {
@@ -719,7 +788,7 @@ async function excluirComSenha(url, mensagem) {
             else if (['passo', 'passo a passo', '2'].includes(comando))
                 iniciarPassoAPasso();
             else
-                bolha('Escolha "Uma mensagem só" ou "Passo a passo" nos botões acima, ' +
+                bolhaCadastro('Escolha "Uma mensagem só" ou "Passo a passo" nos botões acima, ' +
                       'ou escreva "cancelar".', false);
             return;
         }
@@ -735,7 +804,7 @@ async function excluirComSenha(url, mensagem) {
             } else if (cadastro.editando !== null) {
                 mostrarResumoCadastro();
             } else if (cadastro.modo === 'mensagem') {
-                const el = bolha('Nesse modo não dá para voltar campo a campo; ' +
+                const el = bolhaCadastro('Nesse modo não dá para voltar campo a campo; ' +
                       'no resumo você pode editar qualquer campo. ' +
                       CAMPOS[cadastro.passo].pergunta, false);
                 botoesCadastro(el);
@@ -743,7 +812,7 @@ async function excluirComSenha(url, mensagem) {
                 cadastro.passo--;
                 perguntarCampo(cadastro.passo);
             } else {
-                const el = bolha('Você já está na primeira pergunta. ' + CAMPOS[0].pergunta, false);
+                const el = bolhaCadastro('Você já está na primeira pergunta. ' + CAMPOS[0].pergunta, false);
                 botoesCadastro(el);
             }
             return;
@@ -754,7 +823,7 @@ async function excluirComSenha(url, mensagem) {
             } else if (comando === 'editar') {
                 escolherCampoEditar();
             } else {
-                bolha('Use os botões do resumo, ou escreva "confirmar", "editar" ou "cancelar".', false);
+                bolhaCadastro('Use os botões do resumo, ou escreva "confirmar", "editar" ou "cancelar".', false);
                 mostrarResumoCadastro();
             }
             return;
@@ -771,7 +840,7 @@ async function excluirComSenha(url, mensagem) {
             }
         }
         if (campo.validar && !campo.validar(texto)) {
-            const el = bolha('Valor inválido para ' + campo.rotulo + '. ' + campo.pergunta, false);
+            const el = bolhaCadastro('Valor inválido para ' + campo.rotulo + '. ' + campo.pergunta, false);
             botoesCadastro(el);
             return;
         }
@@ -802,10 +871,12 @@ async function excluirComSenha(url, mensagem) {
         const texto = entrada.value.trim();
         if (!texto) return;
         entrada.value = '';
-        bolha(texto, true);
+        const ehCadastro = !!cadastro
+            || /(cadastr|adicion|inclu|registr|novo|nova).{0,20}(ve[ií]culo|carro)/i.test(texto);
+        if (ehCadastro) bolhaCadastro(texto, true); else bolha(texto, true);
 
         if (cadastro) { await responderCadastro(texto); return; }
-        if (/(cadastr|adicion|inclu|registr|novo|nova).{0,20}(ve[ií]culo|carro)/i.test(texto)) {
+        if (ehCadastro) {
             iniciarCadastro();
             return;
         }
@@ -816,15 +887,17 @@ async function excluirComSenha(url, mensagem) {
                 method: 'POST',
                 body: JSON.stringify({
                     pergunta: texto,
-                    historico: historico.slice(-10).map(h => ({ pergunta: h.pergunta, resposta: h.resposta }))
+                    historico: historico.filter(h => !h.cadastro).slice(-10)
+                        .map(h => ({ pergunta: h.pergunta, resposta: h.resposta }))
                 })
             });
             if (!res || !res.ok) throw new Error('falha');
             const data = await res.json();
             aguardando.remove();
-            bolha(data.resposta, false, data.fontes, data.acoes);
+            bolha(data.resposta, false, data.fontes, data.acoes, data.sugestoes);
             historico.push({ pergunta: texto, resposta: data.resposta,
-                             fontes: data.fontes || [], acoes: data.acoes || [] });
+                             fontes: data.fontes || [], acoes: data.acoes || [],
+                             sugestoes: data.sugestoes || [] });
             salvarSessao();
         } catch (e) {
             aguardando.remove();
