@@ -110,11 +110,11 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label small">Data de início *</label>
-                            <input type="date" id="recDataInicio" class="form-control" onchange="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataInicio" class="form-control" onchange="periodoRecomendacaoMudou()" oninput="periodoRecomendacaoMudou()">
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Devolução prevista *</label>
-                            <input type="date" id="recDataDevolucao" class="form-control" onchange="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataDevolucao" class="form-control" onchange="periodoRecomendacaoMudou()" oninput="periodoRecomendacaoMudou()">
                         </div>
                     </div>
                     <fieldset id="recPreferencias" disabled>
@@ -268,6 +268,9 @@
                 min.setDate(min.getDate() + 1);
                 document.getElementById('recDataDevolucao').min = min.toISOString().slice(0, 10);
             }
+            // Período inválido limpa os resultados anteriores: nada de
+            // recomendação velha embaixo da mensagem de erro. O oninput
+            // garante a limpeza já ao digitar, sem esperar o onchange.
             document.getElementById('recResultado').innerHTML = valido ? ''
                 : `<span class="text-muted">${mensagem}</span>`;
         }

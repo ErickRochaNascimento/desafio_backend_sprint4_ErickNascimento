@@ -137,15 +137,15 @@ public class ContextoSglService
         {
             var textoAjuda =
                 "Sou o assistente do SGL e respondo com os dados do sistema. Posso ajudar com:\n" +
-                "- Clientes e funcionários: \"Quem é Beatriz?\" (também pelo sobrenome).\n" +
+                "- Clientes e funcionários: consulta pelo nome ou pelo sobrenome.\n" +
                 "- Veículos: disponíveis, por cor, marca ou motorização, e quem está com um veículo.\n" +
                 "- Locações: em andamento, vencidas, devoluções de hoje ou amanhã e a locação mais cara.\n" +
-                "- Cadastro de veículo pelo chat: escreva \"cadastrar veículo\" (só grava após a sua confirmação).\n" +
+                "- Cadastro de veículo pelo chat, com gravação só após a sua confirmação.\n" +
                 "- Qualidade e custo-benefício: use a Recomendação de veículo na tela inicial, " +
                 "informando o período e as preferências; a nota vai de 0 a 100.\n" +
                 "Eu não crio, concluo nem cancelo locações: isso é feito por você na tela de Locações.";
             return new ContextoRecuperado(string.Empty, new List<string>(),
-                new List<AcaoChat> { new("Abrir Locações", "/locacoes.html") },
+                new List<AcaoChat>(),
                 RespostaDireta: textoAjuda);
         }
 
@@ -845,13 +845,29 @@ public class ContextoSglService
             // futura é dita como "reservado a partir de", não como
             // aluguel em andamento.
             var pedeAlugados = Contem(q, "alugad");
+            // Reserva futura não conta como alugado: o cabeçalho separa
+            // quem está alugado de quem só está reservado.
+            var reservadosFiltrados = filtrados
+                .Where(v => EhReservaFutura(v, todasLocacoes, hoje)).ToList();
+            var alugadosFiltrados = filtrados.Count - reservadosFiltrados.Count;
+            string TrechoReservados(List<Veiculo> reservados) =>
+                reservados.Count == 1
+                    ? $"1 reservado a partir de {DataReservaFutura(reservados[0], todasLocacoes, hoje):dd/MM/yyyy}"
+                    : Plural(reservados.Count, "reservado", "reservados");
             var cabecalhoFiltrados = filtrados.Count == 0
                 ? (pedeAlugados
                     ? $"Não há veículos {rotulo} alugados no momento."
                     : $"Não há veículos {rotulo} cadastrados.")
                 : pedeAlugados
-                    ? $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo} " +
-                      $"{(filtrados.Count == 1 ? "alugado" : "alugados")}:"
+                    ? (reservadosFiltrados.Count == 0
+                        ? $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo} " +
+                          $"{(filtrados.Count == 1 ? "alugado" : "alugados")}:"
+                        : alugadosFiltrados == 0
+                            ? $"Não há veículos {rotulo} alugados no momento; há " +
+                              $"{TrechoReservados(reservadosFiltrados)}:"
+                            : $"Encontrei {Plural(alugadosFiltrados, "veículo", "veículos")} {rotulo} " +
+                              $"{(alugadosFiltrados == 1 ? "alugado" : "alugados")} e " +
+                              $"{TrechoReservados(reservadosFiltrados)}:")
                     : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo}, " +
                       $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
             var linhasFiltrados = filtrados.Take(30)
@@ -898,6 +914,22 @@ public class ContextoSglService
             // lista geral de locações em andamento.
             var linhasAlugados = alugados.Take(20)
                 .Select(v => LinhaListaVeiculos(v, alugados.Count, todasLocacoes, hoje));
+            var reservadosAlugados = alugados
+                .Where(v => EhReservaFutura(v, todasLocacoes, hoje)).ToList();
+            var alugadosReais = alugados.Count - reservadosAlugados.Count;
+            var cabecalhoAlugados = alugados.Count == 0
+                ? "Não há veículos alugados no momento."
+                : reservadosAlugados.Count == 0
+                    ? $"Tem {Plural(alugados.Count, "veículo alugado", "veículos alugados")}:"
+                    : alugadosReais == 0
+                        ? "Não há veículos alugados no momento; há " +
+                          (reservadosAlugados.Count == 1
+                              ? $"1 reservado a partir de {DataReservaFutura(reservadosAlugados[0], todasLocacoes, hoje):dd/MM/yyyy}:"
+                              : $"{Plural(reservadosAlugados.Count, "reservado", "reservados")}:")
+                        : $"Tem {Plural(alugadosReais, "veículo alugado", "veículos alugados")} e " +
+                          (reservadosAlugados.Count == 1
+                              ? $"1 reservado a partir de {DataReservaFutura(reservadosAlugados[0], todasLocacoes, hoje):dd/MM/yyyy}:"
+                              : $"{Plural(reservadosAlugados.Count, "reservado", "reservados")}:");
             return new ContextoRecuperado(string.Empty,
                 new List<string>
                 {
@@ -910,10 +942,10 @@ public class ContextoSglService
                         "pergunta:Quais veículos estão disponíveis?"),
                     new("Abrir Locações", "/locacoes.html")
                 },
-                RespostaDireta: alugados.Count == 0
-                    ? "Não há veículos alugados no momento."
-                    : $"Tem {Plural(alugados.Count, "veículo alugado", "veículos alugados")}:\n" +
-                      string.Join("\n", linhasAlugados));
+                RespostaDireta: cabecalhoAlugados
+                    + (alugados.Count > 0
+                        ? "\n" + string.Join("\n", linhasAlugados)
+                        : string.Empty));
         }
 
         if (querManutencao)
@@ -1251,6 +1283,29 @@ public class ContextoSglService
         }
         return linha + " | sem locação em andamento registrada";
     }
+
+    // Reserva futura: veículo com status Alugado cuja locação ainda
+    // vai começar. Não conta como alugado em cabeçalho nenhum.
+    private static bool EhReservaFutura(Veiculo v,
+        List<Locacao> locacoes, DateTime hoje)
+    {
+        if (v.Status != StatusVeiculo.Alugado) return false;
+        var candidatas = locacoes.Where(l => l.VeiculoId == v.Id
+            && (l.Status == StatusLocacao.EmAndamento
+                || l.Status == StatusLocacao.Pendente)).ToList();
+        return candidatas.Count > 0
+            && candidatas.All(l => l.DataInicio.Date > hoje);
+    }
+
+    private static DateTime DataReservaFutura(Veiculo v,
+        List<Locacao> locacoes, DateTime hoje)
+        => locacoes.Where(l => l.VeiculoId == v.Id
+                && (l.Status == StatusLocacao.EmAndamento
+                    || l.Status == StatusLocacao.Pendente)
+                && l.DataInicio.Date > hoje)
+            .OrderBy(l => l.DataInicio)
+            .Select(l => l.DataInicio)
+            .FirstOrDefault();
 
     // Lista com mais de três veículos: linha curta, só Marca, Modelo,
     // Ano, Placa e Situação. Com três ou menos, ficha completa.
