@@ -314,6 +314,20 @@
                 const rotulos = { Economico: 'Econômico', Intermediario: 'Intermediário',
                     Utilitario: 'Utilitário', Automatico: 'Automático', Manual: 'Manual',
                     Combustao: 'Combustão', Hibrido: 'Híbrido', Eletrico: 'Elétrico', SUV: 'SUV' };
+                const nomeCriterio = c => {
+                    const base = String(c || '').split(':')[0].trim();
+                    return base ? base.charAt(0).toUpperCase() + base.slice(1) : base;
+                };
+                const resumoCriterios = v => {
+                    const atendidos = (v.criteriosAtendidos || []).length;
+                    const naoAtendidos = v.criteriosNaoAtendidos || [];
+                    const total = atendidos + naoAtendidos.length;
+                    if (!total) return '';
+                    return `<small>Atende a ${atendidos} de ${total} ${total === 1 ? 'critério' : 'critérios'}` +
+                        (naoAtendidos.length
+                            ? `; não atende: ${naoAtendidos.map(c => escaparHtml(nomeCriterio(c))).join(', ')}`
+                            : '') + '.</small><br>';
+                };
                 const cards = (data.veiculos || []).map(v => `
                     <div class="border rounded p-2 mb-2">
                         <strong>${escaparHtml(capitalizar(v.marca))} ${escaparHtml(capitalizar(v.modelo))} ${v.ano}</strong>
@@ -328,7 +342,7 @@
                                 : '')}</small><br>
                         ${(v.motivos && v.motivos.length)
                             ? `<small>Por que esta nota: ${v.motivos.map(escaparHtml).join('; ')}.</small><br>` : ''}
-                        <small>${(v.criteriosAtendidos || []).map(c =>
+                        ${resumoCriterios(v)}<small>${(v.criteriosAtendidos || []).map(c =>
                             `<span class="badge bg-success me-1">Atende: ${escaparHtml(c)}</span>`).join('')}${(v.criteriosNaoAtendidos || []).map(c =>
                             `<span class="badge bg-warning text-dark me-1">Não atende: ${escaparHtml(c)}</span>`).join('')}</small><br>
                         <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}&inicio=${body.dataInicio || ''}&devolucao=${body.dataDevolucaoPrevista || ''}">Usar este veículo</a>

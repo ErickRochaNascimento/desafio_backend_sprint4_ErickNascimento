@@ -428,22 +428,8 @@ public class ContextoSglService
                         || l.Status == StatusLocacao.Pendente))
                   ?? todasLocacoes.FirstOrDefault(l =>
                     Normalizar(l.NomeCliente) == Normalizar(nomePessoa));
+            // Sem botões de ação: a orientação vai só no texto.
             var botoesAcao = new List<AcaoChat>();
-            if (infinitivo == "criar")
-            {
-                botoesAcao.Add(new AcaoChat("Nova locação", "/locacoes.html?novo=1"));
-                botoesAcao.Add(new AcaoChat("Ver veículos disponíveis",
-                    "pergunta:Quais veículos estão disponíveis?"));
-            }
-            else if (locacaoPessoa is not null)
-            {
-                botoesAcao.Add(new AcaoChat($"Abrir locação #{locacaoPessoa.Id} em Locações",
-                    $"/locacoes.html?busca={Uri.EscapeDataString(nomePessoa!)}"));
-            }
-            else
-            {
-                botoesAcao.Add(new AcaoChat("Abrir Locações", "/locacoes.html"));
-            }
             var textoAcao =
                 $"Não {passado} nada: eu não {presente} locações pelo chat. " +
                 (nomePessoa is not null && locacaoPessoa is not null && infinitivo != "criar"
@@ -691,9 +677,7 @@ public class ContextoSglService
                 }
             }
             return new ContextoRecuperado(string.Empty, fontesQuem.Distinct().ToList(),
-                new List<AcaoChat> { new("Abrir Locações", "/locacoes.html"),
-                                     new("Ver veículos disponíveis",
-                                         "pergunta:Quais veículos estão disponíveis?") },
+                new List<AcaoChat>(),
                 RespostaDireta: string.Join("\n", linhasQuem));
         }
 
@@ -874,12 +858,7 @@ public class ContextoSglService
                 .Select(v => LinhaListaVeiculos(v, filtrados.Count, todasLocacoes, hoje));
             return new ContextoRecuperado(string.Empty,
                 new List<string> { $"Veículos {rotulo} ({filtrados.Count})" },
-                new List<AcaoChat>
-                {
-                    new("Ver veículos disponíveis",
-                        "pergunta:Quais veículos estão disponíveis?"),
-                    new("Abrir Locações", "/locacoes.html")
-                },
+                new List<AcaoChat>(),
                 RespostaDireta: cabecalhoFiltrados
                     + (filtrados.Count > 0
                         ? "\n" + string.Join("\n", linhasFiltrados)
@@ -936,12 +915,7 @@ public class ContextoSglService
                     alugados.Count == 0 ? "Resumo da frota"
                         : $"Veículos alugados ({alugados.Count})"
                 },
-                new List<AcaoChat>
-                {
-                    new("Ver veículos disponíveis",
-                        "pergunta:Quais veículos estão disponíveis?"),
-                    new("Abrir Locações", "/locacoes.html")
-                },
+                new List<AcaoChat>(),
                 RespostaDireta: cabecalhoAlugados
                     + (alugados.Count > 0
                         ? "\n" + string.Join("\n", linhasAlugados)
@@ -1095,15 +1069,54 @@ public class ContextoSglService
             && (!clienteCitado || querAtivasExplicito)
             && (!querDevolucoes || querAtivasExplicito))
         {
-            sb.AppendLine(locacoesAtivas.Count == 0
-                ? "Cabecalho da resposta: Nenhuma locação em andamento encontrada."
-                : $"Cabecalho da resposta: Encontrei {Plural(locacoesAtivas.Count, "locação", "locações")} em andamento:");
-            if (locacoesAtivas.Count == 0)
-                fontes.Add("Locações em andamento");
-            foreach (var l in locacoesAtivas.Take(20))
-                sb.AppendLine(LinhaLocacao(l));
-            if (locacoesAtivas.Count > 0)
-                fontes.Add($"Locações em andamento ({locacoesAtivas.Count})");
+            // Reserva futura (início depois de hoje) não é locação em
+            // andamento: separa na resposta, com contagens coerentes,
+            // igual ao reservado das listas de veículos.
+            var emAndamentoReais = locacoesAtivas
+                .Where(l => l.DataInicio.Date <= hoje).ToList();
+            var reservasFuturas = locacoesAtivas
+                .Where(l => l.DataInicio.Date > hoje)
+                .OrderBy(l => l.DataInicio).ToList();
+            var cabecalhoAtivas = emAndamentoReais.Count == 0 && reservasFuturas.Count == 0
+                ? "Nenhuma locação em andamento encontrada."
+                : reservasFuturas.Count == 0
+                    ? $"Encontrei {Plural(emAndamentoReais.Count, "locação", "locações")} em andamento:"
+                    : emAndamentoReais.Count == 0
+                        ? "Nenhuma locação em andamento no momento; há " +
+                          $"{Plural(reservasFuturas.Count, "reserva futura", "reservas futuras")}:"
+                        : $"Encontrei {Plural(emAndamentoReais.Count, "locação", "locações")} em andamento " +
+                          $"e {Plural(reservasFuturas.Count, "reserva futura", "reservas futuras")}:";
+            var linhasAtivas = emAndamentoReais.Take(20)
+                .Select(l => LinhaLocacao(l)).ToList();
+            if (reservasFuturas.Count > 0)
+            {
+                if (emAndamentoReais.Count > 0)
+                    linhasAtivas.Add($"Reservas futuras ({reservasFuturas.Count}):");
+                linhasAtivas.AddRange(reservasFuturas.Take(20)
+                    .Select(l => LinhaLocacao(l)));
+            }
+            // Pedido puro de locações em andamento: resposta direta,
+            // fonte única, sem fonte de outra seção (ex.: locação de
+            // cliente citado em pergunta anterior).
+            if (querAtivasExplicito && Contem(q, "locacao", "locacoes")
+                && !clienteCitado && usuariosCitados.Count == 0
+                && !querDevolucoes && !querCorOuMarca && !querAlugadosVeiculos)
+            {
+                return new ContextoRecuperado(string.Empty,
+                    new List<string>
+                    {
+                        $"Locações em andamento ({emAndamentoReais.Count})"
+                    },
+                    new List<AcaoChat>(),
+                    RespostaDireta: cabecalhoAtivas
+                        + (linhasAtivas.Count > 0
+                            ? "\n" + string.Join("\n", linhasAtivas)
+                            : string.Empty));
+            }
+            sb.AppendLine($"Cabecalho da resposta: {cabecalhoAtivas}");
+            foreach (var linha in linhasAtivas)
+                sb.AppendLine(linha);
+            fontes.Add($"Locações em andamento ({emAndamentoReais.Count})");
         }
 
         if (clienteAmbiguo)

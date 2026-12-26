@@ -188,13 +188,16 @@ public class IaService : IIaService
 
     // Sem botões de ação após as respostas (decisão do Erick em
     // 26/12/2026): ficam só o botão da Recomendação, na resposta de
-    // qualidade, e os botões de desambiguação de pessoa, que fazem
+    // qualidade, e os botões de desambiguação de pessoa (rótulo
+    // terminando em (cliente)/(funcionário)), que fazem
     // parte do fluxo pedido. Os botões de confirmação do cadastro
     // pelo chat são montados na tela, fora desta lista.
     private static List<AcaoChatDto> FiltrarAcoes(List<AcaoChat> acoes)
         => acoes
             .Where(a => a.Rotulo == "Ir para a Recomendação"
-                        || a.Url.StartsWith("pergunta:", StringComparison.Ordinal))
+                        || (a.Url.StartsWith("pergunta:", StringComparison.Ordinal)
+                            && (a.Rotulo.EndsWith("(cliente)", StringComparison.Ordinal)
+                                || a.Rotulo.EndsWith("(funcionário)", StringComparison.Ordinal))))
             .Select(a => new AcaoChatDto { Rotulo = a.Rotulo, Url = a.Url })
             .ToList();
 
