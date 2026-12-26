@@ -15,7 +15,8 @@ public record ContextoRecuperado(string Texto, List<string> Fontes, List<AcaoCha
     // pessoa não encontrada): não passa pelo modelo, então não vaza
     // instrução interna nem perde itens.
     string? RespostaDireta = null,
-    // Perguntas de acompanhamento sugeridas (proatividade).
+    // Sem sugestões de pergunta (decisão do Erick em 26/12/2026):
+    // campo mantido vazio para compatibilidade do DTO.
     List<string>? Sugestoes = null,
     // Quantos itens a lista recuperada tem e o texto completo dela:
     // se o modelo truncar a lista, o serviço usa este texto.
@@ -119,14 +120,13 @@ public class ContextoSglService
                             "Não identifiquei qual dessas pessoas você quer. " +
                             "Toque em um nome ou responda com o sobrenome ou o número:\n" +
                             string.Join("\n", linhasCand) +
-                            "\nQual dessas pessoas você quer?",
-                        Sugestoes: new List<string> { "Quais veículos estão disponíveis?" });
+                            "\nQual dessas pessoas você quer?");
                 }
             }
         }
 
         // Ajuda ("me ajuda", "o que você faz", "menu"): resposta fixa de
-        // capacidades com exemplos clicáveis, ignorando o contexto
+        // capacidades, ignorando o contexto
         // anterior — nunca repete a resposta passada.
         var qLimpa = string.Join(" ", Tokenizar(q));
         if (qLimpa is "ajuda" or "menu" or "me ajuda" or "preciso de ajuda"
@@ -143,19 +143,10 @@ public class ContextoSglService
                 "- Cadastro de veículo pelo chat: escreva \"cadastrar veículo\" (só grava após a sua confirmação).\n" +
                 "- Qualidade e custo-benefício: use a Recomendação de veículo na tela inicial, " +
                 "informando o período e as preferências; a nota vai de 0 a 100.\n" +
-                "Eu não crio, concluo nem cancelo locações: isso é feito por você na tela de Locações. " +
-                "Toque em um exemplo abaixo ou escreva a sua pergunta.";
+                "Eu não crio, concluo nem cancelo locações: isso é feito por você na tela de Locações.";
             return new ContextoRecuperado(string.Empty, new List<string>(),
-                new List<AcaoChat> { new("Ir para a Recomendação", "/dashboard.html#recomendacao"),
-                                     new("Abrir Locações", "/locacoes.html") },
-                RespostaDireta: textoAjuda,
-                Sugestoes: new List<string>
-                {
-                    "Quais veículos estão disponíveis?",
-                    "Quais são as locações vencidas?",
-                    "Qual foi a locação mais cara?",
-                    "Cadastrar veículo"
-                });
+                new List<AcaoChat> { new("Abrir Locações", "/locacoes.html") },
+                RespostaDireta: textoAjuda);
         }
 
         if (Contem(q, "qualidade", "vale a pena", "custo beneficio", "qual e melhor",
@@ -174,17 +165,10 @@ public class ContextoSglService
                 "3. Clique em Recomendar: o sistema mostra só os veículos disponíveis " +
                 "naquele período, cada um com nota de 0 a 100 e os motivos da nota por critério.\n" +
                 "Se nenhum veículo atender a tudo, ele avisa e mostra os mais próximos. " +
-                "A locação só é criada com a sua confirmação na tela de locações.\n" +
-                "Quer que eu mostre os veículos disponíveis ou o mais barato para amanhã?";
+                "A locação só é criada com a sua confirmação na tela de locações.";
             return new ContextoRecuperado(string.Empty, new List<string>(),
                 new List<AcaoChat> { new("Ir para a Recomendação", "/dashboard.html#recomendacao") },
-                RespostaDireta: textoQualidade,
-                Sugestoes: new List<string>
-                {
-                    "Quais veículos estão disponíveis?",
-                    "Qual é o veículo mais barato disponível para amanhã?",
-                    "Cadastrar veículo"
-                });
+                RespostaDireta: textoQualidade);
         }
         var amanha = hoje.AddDays(1);
 
@@ -426,9 +410,7 @@ public class ContextoSglService
                 RespostaDireta:
                     $"Não {verboAcao.Value.Item2} nada: eu não {verboAcao.Value.Item3} " +
                     $"cadastros pelo chat. Abra a tela de {tela}, localize o cadastro " +
-                    "e use o botão da própria tela, com a sua confirmação.",
-                Sugestoes: new List<string> { "Quais veículos estão disponíveis?",
-                    "Quais são as locações em andamento?" });
+                    "e use o botão da própria tela, com a sua confirmação.");
         }
         var alvoLocacao = Contem(q, "locacao", "locacoes", "reserva", "aluguel")
             || (verboAcao is not null && (clienteCitado || usuariosCitados.Count > 0)
@@ -472,17 +454,11 @@ public class ContextoSglService
                     ? "Para criar, abra a tela de Locações e use \"Nova locação\": " +
                       "informe o período, escolha um veículo disponível e confirme. "
                     : "Para " + infinitivo + ", abra a tela de Locações, localize a locação " +
-                      "e use o botão da própria tela, com a sua confirmação. ") +
-                "Quer que eu mostre as locações em andamento ou os veículos disponíveis?";
+                      "e use o botão da própria tela, com a sua confirmação.");
             return new ContextoRecuperado(string.Empty,
                 new List<string> { "Tela de Locações" },
                 botoesAcao,
-                RespostaDireta: textoAcao,
-                Sugestoes: new List<string>
-                {
-                    "Quais são as locações em andamento?",
-                    "Quais veículos estão disponíveis?"
-                });
+                RespostaDireta: textoAcao);
         }
 
         // Desambiguação: mais de uma pessoa diferente combina com o
@@ -524,8 +500,7 @@ public class ContextoSglService
             return new ContextoRecuperado(string.Empty,
                 new List<string> { $"Pessoas encontradas ({totalPessoas})" },
                 botoes,
-                RespostaDireta: textoDesambiguacao,
-                Sugestoes: new List<string> { "Quais veículos estão disponíveis?" });
+                RespostaDireta: textoDesambiguacao);
         }
 
         // Ficha de pessoa ("quem é X?", seleção por botão ou por resposta
@@ -580,13 +555,7 @@ public class ContextoSglService
             }
             return new ContextoRecuperado(string.Empty, fontesFicha, botoesFicha,
                 RespostaDireta: string.Join("\n", partes) +
-                    "\nOs contatos ficam no cadastro. Quer que eu abra o cadastro " +
-                    "para você mudar algum dado?",
-                Sugestoes: new List<string>
-                {
-                    "Quais são as locações em andamento?",
-                    "Quais veículos estão disponíveis?"
-                });
+                    "\nOs contatos ficam no cadastro.");
         }
 
         // Consultas agregadas a partir dos dados: locação mais cara /
@@ -621,9 +590,7 @@ public class ContextoSglService
                     new List<string> { $"Locações de {CapitalizarAtributo(nome)} ({doTotal.Count})" },
                     new List<AcaoChat> { new("Abrir Locações",
                         $"/locacoes.html?busca={Uri.EscapeDataString(CapitalizarAtributo(nome))}") },
-                    RespostaDireta: textoTotalCliente,
-                    Sugestoes: new List<string> { "Qual foi a locação mais cara?",
-                        "Quais veículos estão disponíveis?" });
+                    RespostaDireta: textoTotalCliente);
             }
             if (querTotalPessoa && usuariosCitados.Count == 1 && !clienteCitado)
             {
@@ -637,16 +604,13 @@ public class ContextoSglService
                 return new ContextoRecuperado(string.Empty,
                     new List<string> { $"Locações registradas por {CapitalizarAtributo(u.Nome)} ({doTotal.Count})" },
                     new List<AcaoChat> { new("Abrir Locações", "/locacoes.html") },
-                    RespostaDireta: textoTotalFunc,
-                    Sugestoes: new List<string> { "Qual foi a locação mais cara?",
-                        "Quais são as locações em andamento?" });
+                    RespostaDireta: textoTotalFunc);
             }
             if (validas.Count == 0)
             {
                 return new ContextoRecuperado(string.Empty,
                     new List<string> { "Locações" }, new List<AcaoChat>(),
-                    RespostaDireta: "Nenhuma locação com valor registrado foi encontrada.",
-                    Sugestoes: new List<string> { "Quais veículos estão disponíveis?" });
+                    RespostaDireta: "Nenhuma locação com valor registrado foi encontrada.");
             }
             if (Contem(q, "total", "soma", "receita", "faturou", "faturamento")
                 && !Contem(q, "mais cara", "maior valor", "mais barata", "menor valor"))
@@ -658,9 +622,7 @@ public class ContextoSglService
                         $"O total das {Plural(validas.Count, "locação", "locações")} registrada" +
                         $"{(validas.Count == 1 ? "" : "s")} (sem as canceladas) é de " +
                         $"{RecomendacaoPontuacao.Moeda(validas.Sum(x => x.Valor))}, " +
-                        "calculado pelas diárias de cada período.",
-                    Sugestoes: new List<string> { "Qual foi a locação mais cara?",
-                        "Quais são as locações vencidas?" });
+                        "calculado pelas diárias de cada período.");
             }
             var maisBarata = Contem(q, "mais barata", "menor valor");
             var escolhida = maisBarata
@@ -675,14 +637,12 @@ public class ContextoSglService
                     $"A locação {(maisBarata ? "mais barata" : "mais cara")} foi a #{lEsc.Id}: " +
                     $"cliente {CapitalizarAtributo(lEsc.NomeCliente)}, veículo " +
                     $"{CapitalizarAtributo(lEsc.Veiculo.Marca)} {CapitalizarAtributo(lEsc.Veiculo.Modelo)} " +
-                    $"(placa {lEsc.Veiculo.Placa.ToUpperInvariant()}), de {lEsc.DataInicio:dd/MM/yyyy} " +
+                    $"placa {lEsc.Veiculo.Placa.ToUpperInvariant()}, de {lEsc.DataInicio:dd/MM/yyyy} " +
                     $"a {lEsc.DataDevolucaoPrevista:dd/MM/yyyy}, " +
                     $"{Plural(DiariasLocacao(lEsc), "diária", "diárias")} de " +
                     $"{RecomendacaoPontuacao.Moeda(lEsc.Veiculo.ValorDiaria)}, total de " +
                     $"{RecomendacaoPontuacao.Moeda(escolhida.Valor)} " +
-                    $"(status {RotuloStatusLocacao(lEsc.Status)}).",
-                Sugestoes: new List<string> { "Quais são as locações vencidas?",
-                    "Quais veículos estão disponíveis?" });
+                    $"(status {RotuloStatusLocacao(lEsc.Status)}).");
         }
 
         // "Quem está com o veículo X?": resposta direta — cliente e
@@ -698,7 +658,7 @@ public class ContextoSglService
             foreach (var v in veiculosCitados.Take(5))
             {
                 var nomeVeiculo = $"{CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} " +
-                                  $"{v.Ano} (placa {v.Placa.ToUpperInvariant()})";
+                                  $"{v.Ano} placa {v.Placa.ToUpperInvariant()}";
                 var ativa = todasLocacoes.FirstOrDefault(l => l.VeiculoId == v.Id
                     && l.Status == StatusLocacao.EmAndamento);
                 var pendente = todasLocacoes.FirstOrDefault(l => l.VeiculoId == v.Id
@@ -734,10 +694,7 @@ public class ContextoSglService
                 new List<AcaoChat> { new("Abrir Locações", "/locacoes.html"),
                                      new("Ver veículos disponíveis",
                                          "pergunta:Quais veículos estão disponíveis?") },
-                RespostaDireta: string.Join("\n", linhasQuem) +
-                    "\nQuer ver os veículos disponíveis ou as locações em andamento?",
-                Sugestoes: new List<string> { "Quais veículos estão disponíveis?",
-                    "Quais são as locações em andamento?" });
+                RespostaDireta: string.Join("\n", linhasQuem));
         }
 
         // Devoluções e vencidas com data relativa interpretada
@@ -785,14 +742,11 @@ public class ContextoSglService
             var textoDev = cabecalhoDev
                 + (listaDev.Count > 0
                     ? "\n" + string.Join("\n", listaDev.Take(20).Select(l => LinhaLocacao(l, comHora: true)))
-                    : string.Empty)
-                + "\nQuer ver as locações em andamento ou os veículos disponíveis?";
+                    : string.Empty);
             return new ContextoRecuperado(string.Empty,
                 new List<string> { fonteDev },
                 new List<AcaoChat> { new("Abrir Locações", "/locacoes.html") },
-                RespostaDireta: textoDev,
-                Sugestoes: new List<string> { "Quais são as locações em andamento?",
-                    "Quais veículos estão disponíveis?" });
+                RespostaDireta: textoDev);
         }
 
         if (querResumo)
@@ -815,8 +769,7 @@ public class ContextoSglService
             else
                 sb.AppendLine("Veículo(s) citado(s) na pergunta:");
             foreach (var v in veiculosCitados.Take(10))
-                sb.AppendLine(LinhaVeiculo(v) +
-                    (veiculosCitados.Count > 1 ? " [Veículos citados]" : string.Empty));
+                sb.AppendLine(LinhaListaVeiculos(v, veiculosCitados.Count));
             fontes.Add(veiculosCitados.Count == 1
                 ? $"Veículo {veiculosCitados[0].Placa.ToUpperInvariant()}"
                 : $"Veículos citados ({veiculosCitados.Count})");
@@ -828,8 +781,7 @@ public class ContextoSglService
                     ? "Ultima locacao deste veiculo:"
                     : "Este veiculo ainda nao tem locacoes registradas.");
                 if (ultima != null) sb.AppendLine(LinhaLocacao(ultima));
-                sb.AppendLine("Apresente as principais informacoes do veiculo e a ultima " +
-                              "locacao, e pergunte se o usuario quer mudar algo no cadastro.");
+                sb.AppendLine("Apresente as principais informacoes do veiculo e a ultima locacao.");
                 acoes.Add(new AcaoChat("Editar veículo", $"/veiculos.html?editarId={v.Id}"));
             }
         }
@@ -898,13 +850,12 @@ public class ContextoSglService
                     ? $"Não há veículos {rotulo} alugados no momento."
                     : $"Não há veículos {rotulo} cadastrados.")
                 : pedeAlugados
-                    ? $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} ({rotulo}) " +
+                    ? $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo} " +
                       $"{(filtrados.Count == 1 ? "alugado" : "alugados")}:"
-                    : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} ({rotulo}), " +
+                    : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo}, " +
                       $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
             var linhasFiltrados = filtrados.Take(30)
-                .Select(v => LinhaVeiculoComLocacao(v, todasLocacoes, hoje) +
-                             $" [Veículos {rotulo}]");
+                .Select(v => LinhaListaVeiculos(v, filtrados.Count, todasLocacoes, hoje));
             return new ContextoRecuperado(string.Empty,
                 new List<string> { $"Veículos {rotulo} ({filtrados.Count})" },
                 new List<AcaoChat>
@@ -916,20 +867,14 @@ public class ContextoSglService
                 RespostaDireta: cabecalhoFiltrados
                     + (filtrados.Count > 0
                         ? "\n" + string.Join("\n", linhasFiltrados)
-                        : string.Empty)
-                    + "\nQuer ver os veículos disponíveis ou as locações em andamento?",
-                Sugestoes: new List<string>
-                {
-                    "Quais veículos estão disponíveis?",
-                    "Quais são as locações em andamento?"
-                });
+                        : string.Empty));
         }
         else if (querFrotaCompleta)
         {
             sb.AppendLine($"Cabecalho da resposta: Encontrei {Plural(veiculos.Count, "veículo", "veículos")} na frota, " +
                           $"{Plural(disponiveis.Count, "disponível", "disponíveis")}:");
             foreach (var v in veiculos.Take(30))
-                sb.AppendLine(LinhaVeiculo(v) + " [Frota completa]");
+                sb.AppendLine(LinhaListaVeiculos(v, veiculos.Count, todasLocacoes, hoje));
             fontes.Add($"Frota completa ({veiculos.Count})");
         }
 
@@ -941,7 +886,7 @@ public class ContextoSglService
             if (disponiveis.Count == 0)
                 fontes.Add("Resumo da frota");
             foreach (var v in disponiveis.Take(20))
-                sb.AppendLine(LinhaVeiculo(v) + " [Veículos disponíveis]");
+                sb.AppendLine(LinhaListaVeiculos(v, disponiveis.Count));
             if (disponiveis.Count > 0)
                 fontes.Add($"Veículos disponíveis ({disponiveis.Count})");
         }
@@ -952,8 +897,7 @@ public class ContextoSglService
             // cada um com a locação atual ou a reserva futura, sem a
             // lista geral de locações em andamento.
             var linhasAlugados = alugados.Take(20)
-                .Select(v => LinhaVeiculoComLocacao(v, todasLocacoes, hoje) +
-                             " [Veículos alugados]");
+                .Select(v => LinhaListaVeiculos(v, alugados.Count, todasLocacoes, hoje));
             return new ContextoRecuperado(string.Empty,
                 new List<string>
                 {
@@ -966,16 +910,10 @@ public class ContextoSglService
                         "pergunta:Quais veículos estão disponíveis?"),
                     new("Abrir Locações", "/locacoes.html")
                 },
-                RespostaDireta: (alugados.Count == 0
+                RespostaDireta: alugados.Count == 0
                     ? "Não há veículos alugados no momento."
                     : $"Tem {Plural(alugados.Count, "veículo alugado", "veículos alugados")}:\n" +
-                      string.Join("\n", linhasAlugados))
-                    + "\nQuer ver os veículos disponíveis ou as locações em andamento?",
-                Sugestoes: new List<string>
-                {
-                    "Quais veículos estão disponíveis?",
-                    "Quais são as locações em andamento?"
-                });
+                      string.Join("\n", linhasAlugados));
         }
 
         if (querManutencao)
@@ -986,7 +924,7 @@ public class ContextoSglService
             if (manutencao.Count == 0)
                 fontes.Add("Resumo da frota");
             foreach (var v in manutencao.Take(20))
-                sb.AppendLine(LinhaVeiculo(v) + " [Veículos em manutenção]");
+                sb.AppendLine(LinhaListaVeiculos(v, manutencao.Count));
             if (manutencao.Count == 1)
                 fontes.Add($"Veículo {manutencao[0].Placa.ToUpperInvariant()}");
             else if (manutencao.Count > 1)
@@ -1051,8 +989,7 @@ public class ContextoSglService
                 fontes.Add($"Locações registradas por {CapitalizarAtributo(u.Nome)} ({registradas.Count})");
             }
             sb.AppendLine("A pessoa foi encontrada nos dados: responda com as informacoes " +
-                          "acima, sem dizer que nao encontrou. Apresente as principais " +
-                          "informacoes e pergunte se o usuario quer mudar algo no cadastro.");
+                          "acima, sem dizer que nao encontrou. Apresente as principais informacoes.");
             fontes.Add($"Funcionário {CapitalizarAtributo(u.Nome)}");
             acoes.Add(new AcaoChat("Editar funcionário",
                 $"/funcionarios.html?editarId={u.Id}"));
@@ -1146,7 +1083,7 @@ public class ContextoSglService
                 var ativa = locacoes.FirstOrDefault(l => l.Status == StatusLocacao.EmAndamento);
                 var detalhe = ativa != null
                     ? $"locação em andamento #{ativa.Id}, veículo {CapitalizarAtributo(ativa.Veiculo.Marca)} " +
-                      $"{CapitalizarAtributo(ativa.Veiculo.Modelo)} (placa {ativa.Veiculo.Placa.ToUpperInvariant()})"
+                      $"{CapitalizarAtributo(ativa.Veiculo.Modelo)} placa {ativa.Veiculo.Placa.ToUpperInvariant()}"
                     : $"sem locação em andamento, última locação em " +
                       $"{locacoes.Max(l => l.CriadoEm):dd/MM/yyyy}";
                 sb.AppendLine($"- Cliente {CapitalizarAtributo(c.Nome)}: {detalhe}.");
@@ -1182,8 +1119,7 @@ public class ContextoSglService
             }
             sb.AppendLine("A pessoa foi encontrada nos dados: responda com as informacoes " +
                           "acima, sem dizer que nao encontrou. Apresente as principais " +
-                          "informacoes e a ultima locacao, e pergunte se o usuario quer " +
-                          "mudar algo no cadastro.");
+                          "informacoes e a ultima locacao.");
             // Fonte curta: só a locação mais recente do cliente citado
             // (ou o cadastro, se ainda não locou). O CPF só vai no link
             // de edição da tela, nunca no contexto do modelo.
@@ -1214,12 +1150,7 @@ public class ContextoSglService
                 new List<AcaoChat>(),
                 RespostaDireta: "Não encontrei nenhuma pessoa com esse nome entre os " +
                     "clientes cadastrados (com ou sem locação) e os funcionários do sistema. " +
-                    "Confira a grafia ou me diga o sobrenome. Quer ver a lista de clientes?",
-                Sugestoes: new List<string>
-                {
-                    "Quais são os clientes cadastrados?",
-                    "Quais veículos estão disponíveis?"
-                });
+                    "Confira a grafia ou me diga o sobrenome.");
         }
 
         // Pergunta sem nenhuma intenção do sistema e sem entidade citada
@@ -1245,31 +1176,6 @@ public class ContextoSglService
             fontes.Add("Resumo da frota");
         }
 
-        // Proatividade: sugestões de próximo passo conforme o assunto,
-        // sem executar nada sozinho.
-        var sugestoes = new List<string>();
-        if (clienteCitado && !clienteAmbiguo)
-        {
-            sugestoes.Add("Quais veículos estão disponíveis?");
-            sugestoes.Add("Qual é o veículo mais barato disponível para amanhã?");
-        }
-        else if (usuariosCitados.Count == 1)
-        {
-            sugestoes.Add($"Locações feitas pelo funcionário {CapitalizarAtributo(usuariosCitados[0].Nome)}");
-            sugestoes.Add("Quais veículos estão disponíveis?");
-        }
-        else if (veiculosCitados.Count == 1)
-        {
-            sugestoes.Add("Quais veículos estão disponíveis?");
-            sugestoes.Add("Cadastrar veículo");
-        }
-        else
-        {
-            sugestoes.Add("Quais veículos estão disponíveis?");
-            sugestoes.Add("Quais são as locações em andamento?");
-            sugestoes.Add("Cadastrar veículo");
-        }
-
         // Lista completa a partir dos dados estruturados: se o modelo
         // truncar ou omitir itens, o serviço usa este texto.
         var textoCompleto = sb.ToString().Trim();
@@ -1286,7 +1192,6 @@ public class ContextoSglService
         var itensLista = ehLista ? linhasLista.Count(l => l.StartsWith("- ")) : 0;
 
         return new ContextoRecuperado(textoCompleto, fontes.Distinct().ToList(), acoes,
-            Sugestoes: sugestoes,
             ItensLista: itensLista,
             TextoLista: itensLista > 0 ? string.Join("\n", linhasLista) : null);
     }
@@ -1304,7 +1209,7 @@ public class ContextoSglService
             : v.ConsumoKmLitro > 0
                 ? $"consumo {RecomendacaoPontuacao.Numero(v.ConsumoKmLitro)} km/l"
                 : "consumo não cadastrado";
-        return $"- {CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} {v.Ano} ({v.Placa.ToUpperInvariant()}) | {CapitalizarAtributo(v.Cor)} | " +
+        return $"- {CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} {v.Ano} {v.Placa.ToUpperInvariant()} | {CapitalizarAtributo(v.Cor)} | " +
            $"{RotuloCategoria(v.Categoria)} | {Plural(v.Lugares, "lugar", "lugares")} | {RotuloCambio(v.Cambio)} | {RotuloMotorizacao(v.Motorizacao)} | " +
            $"{RecomendacaoPontuacao.Moeda(v.ValorDiaria)}/dia | {consumo} | {RotuloStatus(v.Status)}";
     }
@@ -1346,6 +1251,34 @@ public class ContextoSglService
         }
         return linha + " | sem locação em andamento registrada";
     }
+
+    // Lista com mais de três veículos: linha curta, só Marca, Modelo,
+    // Ano, Placa e Situação. Com três ou menos, ficha completa.
+    // Reserva futura aparece como "Reservado", não como alugado.
+    private static string LinhaVeiculoCurta(Veiculo v,
+        List<Locacao>? locacoes = null, DateTime? hoje = null)
+    {
+        var situacao = RotuloStatus(v.Status);
+        if (v.Status == StatusVeiculo.Alugado && locacoes is not null && hoje is not null)
+        {
+            var candidatas = locacoes.Where(l => l.VeiculoId == v.Id
+                && (l.Status == StatusLocacao.EmAndamento
+                    || l.Status == StatusLocacao.Pendente)).ToList();
+            if (candidatas.Count > 0
+                && candidatas.All(l => l.DataInicio.Date > hoje.Value))
+                situacao = "Reservado";
+        }
+        return $"- {CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} " +
+               $"{v.Ano} {v.Placa.ToUpperInvariant()} {situacao}";
+    }
+
+    private static string LinhaListaVeiculos(Veiculo v, int totalLista,
+        List<Locacao>? locacoes = null, DateTime? hoje = null)
+        => totalLista > 3
+            ? LinhaVeiculoCurta(v, locacoes, hoje)
+            : locacoes is not null && hoje is not null
+                ? LinhaVeiculoComLocacao(v, locacoes, hoje.Value)
+                : LinhaVeiculo(v);
 
     private static string RotuloStatus(StatusVeiculo status)
         => status switch
@@ -1420,7 +1353,7 @@ public class ContextoSglService
     {
         var devolucao = l.DataDevolucaoPrevista.ToString(comHora ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
         return $"- Locação #{l.Id}: cliente {CapitalizarAtributo(l.NomeCliente)}, veículo {CapitalizarAtributo(l.Veiculo.Marca)} " +
-               $"{CapitalizarAtributo(l.Veiculo.Modelo)} (placa {l.Veiculo.Placa.ToUpperInvariant()}), início {l.DataInicio:dd/MM/yyyy}, " +
+               $"{CapitalizarAtributo(l.Veiculo.Modelo)} placa {l.Veiculo.Placa.ToUpperInvariant()}, início {l.DataInicio:dd/MM/yyyy}, " +
                $"devolução prevista {devolucao}, valor {RecomendacaoPontuacao.Moeda(ValorLocacao(l))} " +
                $"({Plural(DiariasLocacao(l), "diária", "diárias")}), status {RotuloStatusLocacao(l.Status)}, " +
                $"registrada por {(l.Usuario == null ? "funcionário não informado" : CapitalizarAtributo(l.Usuario.Nome))}.";

@@ -402,7 +402,7 @@ async function excluirComSenha(url, mensagem) {
         div.textContent = texto ?? '';
         return div.innerHTML;
     }
-    function bolha(texto, doUsuario, fontes, acoes, sugestoes) {
+    function bolha(texto, doUsuario, fontes, acoes) {
         const el = document.createElement('div');
         el.className = 'sgl-msg ' + (doUsuario ? 'sgl-msg-usuario' : 'sgl-msg-assistente');
         el.innerHTML = escapar(texto) + (fontes && fontes.length
@@ -432,27 +432,14 @@ async function excluirComSenha(url, mensagem) {
                 link.className = 'btn btn-sm btn-outline-dark';
                 link.href = a.url;
                 link.textContent = a.rotulo;
+                // Ir para a Recomendação fecha o chat: a tela inicial
+                // aparece sem o painel por cima.
+                if ((a.url || '').includes('#recomendacao'))
+                    link.addEventListener('click', () =>
+                        painel.classList.remove('aberto'));
                 botoes.appendChild(link);
             });
             el.appendChild(botoes);
-        }
-        // Perguntas de acompanhamento sugeridas (proatividade):
-        // clicar envia a pergunta; nada é executado sozinho.
-        if (sugestoes && sugestoes.length) {
-            const chips = document.createElement('div');
-            chips.className = 'mt-2 d-flex flex-wrap gap-1';
-            sugestoes.forEach(s => {
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'btn btn-sm btn-outline-secondary rounded-pill';
-                chip.textContent = s;
-                chip.addEventListener('click', () => {
-                    entrada.value = s;
-                    enviar();
-                });
-                chips.appendChild(chip);
-            });
-            el.appendChild(chips);
         }
         caixa.appendChild(el);
         caixa.scrollTop = caixa.scrollHeight;
@@ -475,16 +462,13 @@ async function excluirComSenha(url, mensagem) {
         bolha('Olá! Pergunte sobre clientes, veículos, locações, devoluções e vencidas. ' +
               'Para avaliar qualidade e custo-benefício, use a Recomendação de veículo ' +
               'na tela inicial. Para cadastrar um veículo, escreva "cadastrar veículo".',
-              false, null,
-              [{ rotulo: 'Ir para a Recomendação', url: '/dashboard.html#recomendacao' }],
-              ['Quais veículos estão disponíveis?',
-               'Quais são as locações em andamento?', 'Cadastrar veículo']);
+              false);
     }
     if (historico.length === 0) boasVindas();
     historico.forEach(h => {
         if (h.cadastro) { bolha(h.doUsuario ? h.pergunta : h.resposta, h.doUsuario); return; }
         bolha(h.pergunta, true);
-        bolha(h.resposta, false, h.fontes, h.acoes, h.sugestoes);
+        bolha(h.resposta, false, h.fontes, h.acoes);
     });
 
     botao.addEventListener('click', () => { painel.classList.add('aberto'); entrada.focus(); });
@@ -935,10 +919,9 @@ async function excluirComSenha(url, mensagem) {
             if (!res || !res.ok) throw new Error('falha');
             const data = await res.json();
             aguardando.remove();
-            bolha(data.resposta, false, data.fontes, data.acoes, data.sugestoes);
+            bolha(data.resposta, false, data.fontes, data.acoes);
             historico.push({ pergunta: texto, resposta: data.resposta,
-                             fontes: data.fontes || [], acoes: data.acoes || [],
-                             sugestoes: data.sugestoes || [] });
+                             fontes: data.fontes || [], acoes: data.acoes || [] });
             salvarSessao();
         } catch (e) {
             aguardando.remove();
