@@ -569,9 +569,9 @@ public class ContextoSglService
                 var textoFunc = $"{CapitalizarAtributo(uFicha.Nome)} " +
                     $"(funcionário, {RotuloPerfil(uFicha.Perfil)}): " +
                     $"{Plural(regsFicha.Count, "locação", "locações")} " +
-                    $"registrada{(regsFicha.Count == 1 ? "" : "s")} por ele." +
+                    $"registrada{(regsFicha.Count == 1 ? "" : "s")}." +
                     (regsFicha.Count > 0
-                        ? $"\nÚltima locação registrada por ele:\n{LinhaLocacao(regsFicha[0])}"
+                        ? "\nÚltima locação registrada:\n" + LinhaLocacao(regsFicha[0])
                         : string.Empty);
                 partes.Add(textoFunc);
                 fontesFicha.Add($"Funcionário {CapitalizarAtributo(uFicha.Nome)}");
@@ -982,10 +982,10 @@ public class ContextoSglService
             var u = usuariosCitados[0];
             var registradas = todasLocacoes.Where(l => l.UsuarioId == u.Id).ToList();
             sb.AppendLine($"Funcionário encontrado: {CapitalizarAtributo(u.Nome)} ({RotuloPerfil(u.Perfil)}). " +
-                          $"Locações registradas por ele: {Plural(registradas.Count, "locação", "locações")}.");
+                           $"Locações registradas: {Plural(registradas.Count, "locação", "locações")}.");
             if (registradas.Count > 0 && !querLocacoesDoFuncionario)
             {
-                sb.AppendLine("Última locação registrada por ele:");
+                sb.AppendLine("Última locação registrada:");
                 sb.AppendLine(LinhaLocacao(registradas[0]));
             }
             if (querLocacoesDoFuncionario || Contem(q, "locacao", "locacoes"))
@@ -995,7 +995,7 @@ public class ContextoSglService
                 foreach (var l in registradas)
                     sb.AppendLine(LinhaLocacao(l));
                 if (registradas.Count == 0)
-                    sb.AppendLine("- Nenhuma locação registrada por este funcionário.");
+                    sb.AppendLine("- Nenhuma locação registrada por essa pessoa.");
                 fontes.Add($"Locações registradas por {CapitalizarAtributo(u.Nome)} ({registradas.Count})");
             }
             sb.AppendLine("A pessoa foi encontrada nos dados: responda com as informacoes " +
