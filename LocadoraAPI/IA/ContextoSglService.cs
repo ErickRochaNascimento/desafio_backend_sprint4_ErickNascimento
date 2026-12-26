@@ -117,8 +117,7 @@ public class ContextoSglService
                                 : $"pergunta:Quem é {c.Nome}?")).ToList(),
                         RespostaDireta:
                             "Não identifiquei qual dessas pessoas você quer. " +
-                            "Toque em um nome ou responda com o sobrenome ou o número:
-" +
+                            "Toque em um nome ou responda com o sobrenome ou o número:\n" +
                             string.Join("\n", linhasCand) +
                             "\nQual dessas pessoas você quer?",
                         Sugestoes: new List<string> { "Quais veículos estão disponíveis?" });
