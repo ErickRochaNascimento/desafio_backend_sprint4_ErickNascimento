@@ -106,7 +106,7 @@
             <div class="col-12">
                 <div class="card card-stat p-3 h-100" id="recomendacao">
                     <h5 class="fw-bold">Recomendação de veículo (IA)</h5>
-                    <p class="small text-muted mb-2">Para avaliar qualidade e custo-benefício: primeiro defina o período para ver só os veículos disponíveis nele; depois escolha lugares, câmbio, uso, categoria, motorização e orçamento da diária. O sistema mostra a nota de 0 a 100 de cada veículo, com os motivos por critério.</p>
+                    <p class="small text-muted mb-2">Para avaliar qualidade e custo-benefício: primeiro defina o período para ver só os veículos disponíveis nele; depois escolha lugares, câmbio, uso, categoria, motorização e orçamento da diária. O sistema mostra a nota de 0 a 100 de cada veículo, com os selos de critérios atendidos e não atendidos.</p>
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label small">Data de início *</label>
@@ -340,8 +340,6 @@
                             : (Number(v.consumoKmLitro) > 0
                                 ? ' | consumo ' + Number(v.consumoKmLitro).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km/l'
                                 : '')}</small><br>
-                        ${(v.motivos && v.motivos.length)
-                            ? `<small>Por que esta nota: ${v.motivos.map(escaparHtml).join('; ')}.</small><br>` : ''}
                         ${resumoCriterios(v)}<small>${(v.criteriosAtendidos || []).map(c =>
                             `<span class="badge bg-success me-1">Atende: ${escaparHtml(c)}</span>`).join('')}${(v.criteriosNaoAtendidos || []).map(c =>
                             `<span class="badge bg-warning text-dark me-1">Não atende: ${escaparHtml(c)}</span>`).join('')}</small><br>
@@ -352,12 +350,9 @@
                     : (data.aproximado
                         ? '<div class="alert alert-warning py-2">Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos.</div>'
                         : '');
-                const justificativa = (data.justificativa || '').trim();
                 resultado.innerHTML =
                     `${aviso}${cards}` +
-                    (justificativa
-                        ? `<div class="small mt-2" style="white-space:pre-wrap">${escaparHtml(justificativa)}</div>` : '') +
-                    `<small class="text-muted">${data.iaDisponivel ? 'Justificativa com IA.' : 'Justificativa calculada pelo sistema (IA indisponível no momento).'} A locação só é criada com a sua confirmação.</small>`;
+                    `<small class="text-muted">A locação só é criada com a sua confirmação.</small>`;
             } catch (e) {
                 resultado.innerHTML = '<span class="text-danger">Recomendação indisponível no momento.</span>';
             } finally {
