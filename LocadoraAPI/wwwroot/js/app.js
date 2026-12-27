@@ -889,8 +889,17 @@ async function excluirComSenha(url, mensagem) {
             });
             if (res && res.ok) {
                 const v = await res.json();
-                bolhaCadastro(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
+                const el = bolhaCadastro(`Veículo cadastrado: ${v.marca} ${v.modelo} ${v.ano}, placa ${v.placa}, ` +
                       `status ${capitalizarTexto(v.status)}. Ele já aparece na tela de veículos.`, false);
+                const botoes = document.createElement('div');
+                botoes.className = 'mt-2 d-flex flex-wrap gap-2';
+                botoes.innerHTML = '<button type="button" class="btn btn-sm btn-dark">Novo cadastro</button>';
+                el.appendChild(botoes);
+                caixa.scrollTop = caixa.scrollHeight;
+                botoes.querySelector('button').addEventListener('click', () => {
+                    botoes.remove();
+                    iniciarCadastro();
+                });
             } else {
                 let mensagem = 'Não foi possível cadastrar o veículo.';
                 try { const erro = await res.json(); if (erro.mensagem) mensagem = erro.mensagem; } catch (e) { }
@@ -1015,6 +1024,11 @@ async function excluirComSenha(url, mensagem) {
                 return;
             }
             // Outra resposta é pedido novo: segue o fluxo normal.
+        }
+        if (!cadastro && ['novo cadastro', 'outro cadastro'].includes(normalizarBusca(texto))) {
+            bolhaCadastro(texto, true);
+            iniciarCadastro();
+            return;
         }
         if (!cadastro && normalizarBusca(texto) === 'cadastrar') {
             bolha(texto, true);
