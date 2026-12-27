@@ -36,17 +36,22 @@ public static class RecomendacaoPontuacao
         return true;
     }
 
-    // Categoria desejada a partir da categoria escolhida ou do uso.
-    public static string? CategoriaDesejada(CriteriosRecomendacao c)
-        => !string.IsNullOrWhiteSpace(c.Categoria)
-            ? c.Categoria
-            : (c.Uso?.Trim().ToLowerInvariant()) switch
-            {
-                "viagem" => "Intermediario",
-                "carga" => "Utilitario",
-                "cidade" => "Economico",
-                _ => null
-            };
+    // Categorias desejadas: a escolhida no formulário manda; sem ela,
+    // o uso define o conjunto (cidade: Subcompacto/Compacto; viagem:
+    // Medio, Grande ou qualquer SUV; carga: Picape/PicapeCompacta).
+    public static HashSet<string>? CategoriasDesejadas(CriteriosRecomendacao c)
+    {
+        if (!string.IsNullOrWhiteSpace(c.Categoria))
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase) { c.Categoria };
+        return (c.Uso?.Trim().ToLowerInvariant()) switch
+        {
+            "cidade" => new(StringComparer.OrdinalIgnoreCase) { "Subcompacto", "Compacto" },
+            "viagem" => new(StringComparer.OrdinalIgnoreCase)
+                { "Medio", "Grande", "SuvCompacto", "SuvGrande", "SuvCompacto4x4", "SuvGrande4x4", "SUV" },
+            "carga" => new(StringComparer.OrdinalIgnoreCase) { "Picape", "PicapeCompacta" },
+            _ => null
+        };
+    }
 
     // Selo por critério: o que o veículo atende e o que não atende,
     // para a tela mostrar e o aviso de "mais próximos" ser explícito
@@ -71,11 +76,9 @@ public static class RecomendacaoPontuacao
         if (!string.IsNullOrWhiteSpace(c.Cambio))
             Selo(string.Equals(v.Cambio, c.Cambio, StringComparison.OrdinalIgnoreCase),
                 "câmbio");
-        var categoriaDesejada = CategoriaDesejada(c);
-        if (categoriaDesejada is not null)
-            Selo(string.Equals(v.Categoria, categoriaDesejada, StringComparison.OrdinalIgnoreCase)
-                || (categoriaDesejada == "Intermediario" && v.Categoria == "SUV"),
-                "categoria");
+        var categoriasDesejadas = CategoriasDesejadas(c);
+        if (categoriasDesejadas is not null)
+            Selo(categoriasDesejadas.Contains(v.Categoria), "categoria");
         if (!string.IsNullOrWhiteSpace(c.Motorizacao))
             Selo(string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase),
                 "motorização");
@@ -108,11 +111,10 @@ public static class RecomendacaoPontuacao
         }
         else { pontos += 7; }
 
-        var categoriaDesejada = CategoriaDesejada(c);
-        if (categoriaDesejada is not null)
+        var categoriasDesejadas = CategoriasDesejadas(c);
+        if (categoriasDesejadas is not null)
         {
-            if (string.Equals(v.Categoria, categoriaDesejada, StringComparison.OrdinalIgnoreCase)
-                || (categoriaDesejada == "Intermediario" && v.Categoria == "SUV"))
+            if (categoriasDesejadas.Contains(v.Categoria))
             { pontos += 15; motivos.Add($"categoria {RotuloCategoria(v.Categoria)} adequada ao uso"); }
             else motivos.Add($"categoria {RotuloCategoria(v.Categoria)}");
         }
@@ -186,9 +188,23 @@ public static class RecomendacaoPontuacao
     public static string RotuloCategoria(string? categoria)
         => categoria switch
         {
-            "Economico" => "Econômico",
-            "Intermediario" => "Intermediário",
-            "Utilitario" => "Utilitário",
-            _ => "SUV"
+            "Subcompacto" => "Subcompacto",
+            "Compacto" => "Compacto",
+            "Medio" => "Médio",
+            "Grande" => "Grande",
+            "ExtraGrande" => "Extra Grande",
+            "SuvCompacto" => "SUV Compacto",
+            "SuvGrande" => "SUV Grande",
+            "SuvCompacto4x4" => "SUV Compacto 4x4",
+            "SuvGrande4x4" => "SUV Grande 4x4",
+            "ForaDeEstrada" => "Fora de Estrada",
+            "Minivan" => "Minivan",
+            "Esportivo" => "Esportivo",
+            "PicapeCompacta" => "Picape Compacta",
+            "Picape" => "Picape",
+            "Economico" => "Compacto",
+            "Intermediario" => "Médio",
+            "Utilitario" => "Picape Compacta",
+            _ => "SUV Compacto"
         };
 }

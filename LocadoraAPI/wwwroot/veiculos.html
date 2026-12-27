@@ -95,10 +95,20 @@
                         <div class="col-6">
                             <label class="form-label">Categoria</label>
                             <select id="categoria" class="form-select">
-                                <option value="Economico">Econômico</option>
-                                <option value="Intermediario">Intermediário</option>
-                                <option value="SUV">SUV</option>
-                                <option value="Utilitario">Utilitário</option>
+                                <option value="Subcompacto">Subcompacto</option>
+                                <option value="Compacto">Compacto</option>
+                                <option value="Medio">Médio</option>
+                                <option value="Grande">Grande</option>
+                                <option value="ExtraGrande">Extra Grande</option>
+                                <option value="SuvCompacto">SUV Compacto</option>
+                                <option value="SuvGrande">SUV Grande</option>
+                                <option value="SuvCompacto4x4">SUV Compacto 4x4</option>
+                                <option value="SuvGrande4x4">SUV Grande 4x4</option>
+                                <option value="ForaDeEstrada">Fora de Estrada</option>
+                                <option value="Minivan">Minivan</option>
+                                <option value="Esportivo">Esportivo</option>
+                                <option value="PicapeCompacta">Picape Compacta</option>
+                                <option value="Picape">Picape</option>
                             </select>
                         </div>
                         <div class="col-6">
@@ -225,7 +235,7 @@
                             <td>${escaparTexto(capitalizar(v.marca))}</td>
                             <td>${v.ano}</td>
                             <td>${escaparTexto(capitalizar(v.cor))}</td>
-                            <td>${escaparTexto(({ Economico: 'Econômico', Intermediario: 'Intermediário', Utilitario: 'Utilitário', SUV: 'SUV' })[v.categoria] ?? capitalizar(v.categoria ?? 'Economico'))}</td>
+                            <td>${escaparTexto(({ Subcompacto:'Subcompacto', Compacto:'Compacto', Medio:'Médio', Grande:'Grande', ExtraGrande:'Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Compacto', Intermediario:'Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto' })[v.categoria] ?? capitalizar(v.categoria ?? 'Compacto'))}</td>
                             <td>${v.lugares ?? 5}</td>
                             <td>${escaparTexto(v.cambio === 'Automatico' ? 'Automático' : 'Manual')}</td>
                             <td>${escaparTexto(rotuloMotorizacao[v.motorizacao] ?? 'Combustão')}</td>
@@ -265,7 +275,7 @@
             document.getElementById('veiculoId').value = '';
             ['placa', 'marca', 'modelo', 'cor'].forEach(id => document.getElementById(id).value = '');
             document.getElementById('ano').value = new Date().getFullYear();
-            document.getElementById('categoria').value = 'Economico';
+            document.getElementById('categoria').value = 'Compacto';
             document.getElementById('cambio').value = 'Manual';
             document.getElementById('motorizacao').value = 'Combustao';
             document.getElementById('lugares').value = 5;
@@ -286,7 +296,7 @@
             document.getElementById('marca').value = v.marca;
             document.getElementById('ano').value = v.ano;
             document.getElementById('cor').value = v.cor;
-            document.getElementById('categoria').value = v.categoria ?? 'Economico';
+            document.getElementById('categoria').value = v.categoria ?? 'Compacto';
             document.getElementById('cambio').value = v.cambio ?? 'Manual';
             document.getElementById('motorizacao').value = v.motorizacao ?? 'Combustao';
             document.getElementById('lugares').value = v.lugares ?? 5;

@@ -110,11 +110,11 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label small">Data de início *</label>
-                            <input type="date" id="recDataInicio" class="form-control" onchange="periodoRecomendacaoMudou()" oninput="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataInicio" class="form-control" onchange="periodoRecomendacaoMudou()" onblur="periodoRecomendacaoMudou()">
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Devolução prevista *</label>
-                            <input type="date" id="recDataDevolucao" class="form-control" onchange="periodoRecomendacaoMudou()" oninput="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataDevolucao" class="form-control" onchange="periodoRecomendacaoMudou()" onblur="periodoRecomendacaoMudou()">
                         </div>
                     </div>
                     <fieldset id="recPreferencias" disabled>
@@ -144,10 +144,20 @@
                             <label class="form-label small">Categoria</label>
                             <select id="recCategoria" class="form-select">
                                 <option value="">Sem preferência</option>
-                                <option value="Economico">Econômico</option>
-                                <option value="Intermediario">Intermediário</option>
-                                <option value="SUV">SUV</option>
-                                <option value="Utilitario">Utilitário</option>
+                                <option value="Subcompacto">Subcompacto</option>
+                                <option value="Compacto">Compacto</option>
+                                <option value="Medio">Médio</option>
+                                <option value="Grande">Grande</option>
+                                <option value="ExtraGrande">Extra Grande</option>
+                                <option value="SuvCompacto">SUV Compacto</option>
+                                <option value="SuvGrande">SUV Grande</option>
+                                <option value="SuvCompacto4x4">SUV Compacto 4x4</option>
+                                <option value="SuvGrande4x4">SUV Grande 4x4</option>
+                                <option value="ForaDeEstrada">Fora de Estrada</option>
+                                <option value="Minivan">Minivan</option>
+                                <option value="Esportivo">Esportivo</option>
+                                <option value="PicapeCompacta">Picape Compacta</option>
+                                <option value="Picape">Picape</option>
                             </select>
                         </div>
                         <div class="col-12 col-md-4">
@@ -269,8 +279,9 @@
                 document.getElementById('recDataDevolucao').min = min.toISOString().slice(0, 10);
             }
             // Período inválido limpa os resultados anteriores: nada de
-            // recomendação velha embaixo da mensagem de erro. O oninput
-            // garante a limpeza já ao digitar, sem esperar o onchange.
+            // recomendação velha embaixo da mensagem de erro. A validação
+            // roda no onchange/onblur, nunca no oninput: validar a cada
+            // tecla reiniciava dia e mês ao digitar o ano.
             document.getElementById('recResultado').innerHTML = valido ? ''
                 : `<span class="text-muted">${mensagem}</span>`;
         }
@@ -311,8 +322,7 @@
                     return;
                 }
                 const data = await res.json();
-                const rotulos = { Economico: 'Econômico', Intermediario: 'Intermediário',
-                    Utilitario: 'Utilitário', Automatico: 'Automático', Manual: 'Manual',
+                const rotulos = { Subcompacto:'Subcompacto', Compacto:'Compacto', Medio:'Médio', Grande:'Grande', ExtraGrande:'Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Compacto', Intermediario:'Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto', Automatico: 'Automático', Manual: 'Manual',
                     Combustao: 'Combustão', Hibrido: 'Híbrido', Eletrico: 'Elétrico', SUV: 'SUV' };
                 const nomeCriterio = c => {
                     const base = String(c || '').split(':')[0].trim();

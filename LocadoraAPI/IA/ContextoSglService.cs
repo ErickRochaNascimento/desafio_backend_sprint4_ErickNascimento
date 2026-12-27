@@ -1367,10 +1367,24 @@ public class ContextoSglService
     private static string RotuloCategoria(CategoriaVeiculo categoria)
         => categoria switch
         {
-            CategoriaVeiculo.Economico => "Econômico",
-            CategoriaVeiculo.Intermediario => "Intermediário",
-            CategoriaVeiculo.Utilitario => "Utilitário",
-            _ => "SUV"
+            CategoriaVeiculo.Subcompacto => "Subcompacto",
+            CategoriaVeiculo.Compacto => "Compacto",
+            CategoriaVeiculo.Medio => "Médio",
+            CategoriaVeiculo.Grande => "Grande",
+            CategoriaVeiculo.ExtraGrande => "Extra Grande",
+            CategoriaVeiculo.SuvCompacto => "SUV Compacto",
+            CategoriaVeiculo.SuvGrande => "SUV Grande",
+            CategoriaVeiculo.SuvCompacto4x4 => "SUV Compacto 4x4",
+            CategoriaVeiculo.SuvGrande4x4 => "SUV Grande 4x4",
+            CategoriaVeiculo.ForaDeEstrada => "Fora de Estrada",
+            CategoriaVeiculo.Minivan => "Minivan",
+            CategoriaVeiculo.Esportivo => "Esportivo",
+            CategoriaVeiculo.PicapeCompacta => "Picape Compacta",
+            CategoriaVeiculo.Picape => "Picape",
+            CategoriaVeiculo.Economico => "Compacto",
+            CategoriaVeiculo.Intermediario => "Médio",
+            CategoriaVeiculo.Utilitario => "Picape Compacta",
+            _ => "SUV Compacto"
         };
 
     private static string RotuloCambio(TipoCambio cambio)

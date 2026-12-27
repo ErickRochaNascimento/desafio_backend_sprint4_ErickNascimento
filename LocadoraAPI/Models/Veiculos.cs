@@ -11,7 +11,7 @@ public class Veiculo
 	public string Marca { get; set; } = string.Empty;
 	public int Ano { get; set; }
 	public string Cor { get; set; } = string.Empty;
-	public CategoriaVeiculo Categoria { get; set; } = CategoriaVeiculo.Economico;
+	public CategoriaVeiculo Categoria { get; set; } = CategoriaVeiculo.Compacto;
 	public int Lugares { get; set; } = 5;
 	public TipoCambio Cambio { get; set; } = TipoCambio.Manual;
 	public TipoMotorizacao Motorizacao { get; set; } = TipoMotorizacao.Combustao;

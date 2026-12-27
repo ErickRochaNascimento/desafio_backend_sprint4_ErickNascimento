@@ -6,7 +6,7 @@ public class UpdateVeiculoDto
 	public string Marca { get; set; } = string.Empty;
 	public int Ano { get; set; }
 	public string Cor { get; set; } = string.Empty;
-	public string Categoria { get; set; } = "Economico";
+	public string Categoria { get; set; } = "Compacto";
 	public int Lugares { get; set; } = 5;
 	public string Cambio { get; set; } = "Manual";
 	public string Motorizacao { get; set; } = "Combustao";

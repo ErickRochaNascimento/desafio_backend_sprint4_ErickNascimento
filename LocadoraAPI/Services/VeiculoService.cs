@@ -197,7 +197,20 @@ public class VeiculoService : IVeiculoService
     };
 
     private static CategoriaVeiculo ParseCategoria(string? valor)
-        => Enum.TryParse<CategoriaVeiculo>(valor, true, out var c) ? c : CategoriaVeiculo.Economico;
+    {
+        // Apelidos antigos e formas faladas caem na categoria atual.
+        var chave = (valor ?? string.Empty).Trim().ToLowerInvariant()
+            .Replace(" ", string.Empty).Replace("-", string.Empty);
+        return chave switch
+        {
+            "economico" or "econômico" => CategoriaVeiculo.Compacto,
+            "intermediario" or "intermediário" => CategoriaVeiculo.Medio,
+            "utilitario" or "utilitário" => CategoriaVeiculo.PicapeCompacta,
+            "suv" or "suvmedio" or "suvmédio" => CategoriaVeiculo.SuvGrande,
+            _ => Enum.TryParse<CategoriaVeiculo>(valor, true, out var c)
+                ? c : CategoriaVeiculo.Compacto
+        };
+    }
 
     private static TipoCambio ParseCambio(string? valor)
         => Enum.TryParse<TipoCambio>(valor, true, out var c) ? c : TipoCambio.Manual;

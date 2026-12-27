@@ -350,6 +350,7 @@ async function excluirComSenha(url, mensagem) {
     let historico = [];
     try { historico = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) || '[]'); } catch (e) { historico = []; }
     let cadastro = null; // estado da coleta guiada de veículo
+    let aguardandoSimCadastro = false; // "cadastrar" sozinho: espera S ou outro pedido
 
     const estilo = document.createElement('style');
     estilo.textContent = `
@@ -485,7 +486,7 @@ async function excluirComSenha(url, mensagem) {
 
     // ── Cadastro guiado de veículo pelo chat ──
     const CAMPOS = [
-        { chave: 'marca', rotulo: 'Marca', pergunta: 'Qual é a marca do veículo? (ex.: Fiat)', validar: v => v.trim().length > 0, converter: capitalizarTexto },
+        { chave: 'marca', rotulo: 'Marca', pergunta: 'Qual é a marca do veículo? (ex.: Fiat)', validar: v => v.trim().length > 0, converter: converterMarca },
         { chave: 'modelo', rotulo: 'Modelo', pergunta: 'Qual é o modelo? (ex.: Mobi)', validar: v => v.trim().length > 0, converter: capitalizarTexto },
         { chave: 'ano', rotulo: 'Ano', pergunta: 'Qual é o ano? (ex.: 2024)',
           validar: v => /^\d{4}$/.test(v) && +v >= 1990 && +v <= 2035, converter: v => parseInt(v) },
@@ -494,9 +495,9 @@ async function excluirComSenha(url, mensagem) {
           converter: v => v.trim().toUpperCase().replace('-', '') },
         { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?', validar: v => v.trim().length > 0, converter: capitalizarTexto },
         { chave: 'categoria', rotulo: 'Categoria',
-          pergunta: 'Qual é a categoria? Econômico, Intermediário, SUV ou Utilitário',
-          validar: v => ['economico', 'intermediario', 'suv', 'utilitario'].includes(normalizarBusca(v)),
-          converter: v => ({ economico: 'Economico', intermediario: 'Intermediario', suv: 'SUV', utilitario: 'Utilitario' })[normalizarBusca(v)] },
+          pergunta: 'Qual é a categoria? Subcompacto, Compacto, Médio, Grande, Extra Grande, SUV Compacto, SUV Grande, SUV Compacto 4x4, SUV Grande 4x4, Fora de Estrada, Minivan, Esportivo, Picape Compacta ou Picape',
+          validar: v => converterCategoria(v) !== undefined,
+          converter: converterCategoria },
         { chave: 'lugares', rotulo: 'Lugares', pergunta: 'Quantos lugares? (ex.: 5)',
           validar: v => /^\d+$/.test(v) && +v >= 1 && +v <= 20, converter: v => parseInt(v) },
         { chave: 'cambio', rotulo: 'Câmbio', pergunta: 'Câmbio Manual ou Automático?',
@@ -516,14 +517,47 @@ async function excluirComSenha(url, mensagem) {
 
     // Atributo capitalizado na exibição e na gravação (Branco, Fiat);
     // modelo com número (HB20) fica em maiúsculas.
+    // Marca que é sigla (GWM, BYD, BMW) fica como digitada; nome
+    // comum é capitalizado (Fiat, Toyota).
+    function converterMarca(texto) {
+        const t = String(texto ?? '').trim();
+        return /^[A-Z]{2,5}$/.test(t) ? t : capitalizarTexto(t);
+    }
     function capitalizarTexto(texto) {
         return String(texto ?? '').trim().split(/\s+/).filter(Boolean)
             .map(p => /\d/.test(p) ? p.toUpperCase()
                 : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
             .join(' ');
     }
-    const ROTULOS_EXIBICAO = { Economico: 'Econômico', Intermediario: 'Intermediário',
-        Utilitario: 'Utilitário', Automatico: 'Automático', Hibrido: 'Híbrido',
+    // Categoria falada ou escrita vira o valor gravado; "SUV Médio"
+    // cai em SUV Grande, sem virar genérico. Econômico/Intermediário
+    // antigos são aceitos só como apelido de leitura.
+    function converterCategoria(texto) {
+        const chave = normalizarBusca(texto).replace(/\s+/g, ' ');
+        return ({ 'subcompacto': 'Subcompacto', 'compacto': 'Compacto',
+            'medio': 'Medio', 'grande': 'Grande', 'extra grande': 'ExtraGrande',
+            'suv compacto': 'SuvCompacto', 'suv grande': 'SuvGrande',
+            'suv medio': 'SuvGrande', 'suv': 'SuvCompacto',
+            'suv compacto 4x4': 'SuvCompacto4x4', 'suv grande 4x4': 'SuvGrande4x4',
+            'utilitario esportivo compacto': 'SuvCompacto',
+            'utilitario esportivo grande': 'SuvGrande',
+            'utilitario esportivo compacto 4x4': 'SuvCompacto4x4',
+            'utilitario esportivo grande 4x4': 'SuvGrande4x4',
+            'fora de estrada': 'ForaDeEstrada', 'minivan': 'Minivan',
+            'esportivo': 'Esportivo', 'picape compacta': 'PicapeCompacta',
+            'picape': 'Picape', 'economico': 'Compacto',
+            'intermediario': 'Medio', 'utilitario': 'PicapeCompacta'
+        })[chave];
+    }
+    const ROTULOS_EXIBICAO = { Subcompacto: 'Subcompacto', Compacto: 'Compacto',
+        Medio: 'Médio', Grande: 'Grande', ExtraGrande: 'Extra Grande',
+        SuvCompacto: 'SUV Compacto', SuvGrande: 'SUV Grande',
+        SuvCompacto4x4: 'SUV Compacto 4x4', SuvGrande4x4: 'SUV Grande 4x4',
+        ForaDeEstrada: 'Fora de Estrada', Minivan: 'Minivan',
+        Esportivo: 'Esportivo', PicapeCompacta: 'Picape Compacta',
+        Picape: 'Picape', Economico: 'Compacto', Intermediario: 'Médio',
+        Utilitario: 'Picape Compacta', SUV: 'SUV Compacto',
+        Automatico: 'Automático', Hibrido: 'Híbrido',
         Eletrico: 'Elétrico', Combustao: 'Combustão' };
     function exibirValor(valor) { return ROTULOS_EXIBICAO[valor] || valor; }
 
@@ -561,7 +595,7 @@ async function excluirComSenha(url, mensagem) {
         cadastro.modo = 'mensagem';
         cadastro.aguardandoMensagem = true;
         const el = bolhaCadastro('Pode mandar tudo em uma mensagem só, com ou sem rótulos. Exemplo:\n' +
-              'Fiat, Mobi, 2024, ABC1D23, Branco, Econômico, 5 lugares, Manual, ' +
+              'Fiat, Mobi, 2024, ABC1D23, Branco, Subcompacto, 5 lugares, Manual, ' +
               'Combustão, diária 119,90, consumo 14,5\n' +
               'Se faltar algo ou algum valor estiver inválido, pergunto só esse campo. ' +
               'Escreva "cancelar" para desistir.', false);
@@ -594,11 +628,14 @@ async function excluirComSenha(url, mensagem) {
         };
         pegar(/[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/, 'placa');
         pegar(/\b(19\d{2}|20[0-3]\d)\b/, 'ano');
-        pegar(/\b(econ[oô]mico|intermedi[aá]rio|suv|utilit[aá]rio)\b/i, 'categoria');
+        pegar(/\b(utilit[aá]rio esportivo (?:compacto|grande)(?: 4x4)?|suv (?:compacto|grande|m[eé]dio)(?: 4x4)?|fora de estrada(?: grande)?|extra grande|picape compacta|subcompacto|compacto|m[eé]dio|grande|minivan|esportivo|picape|suv|econ[oô]mico|intermedi[aá]rio|utilit[aá]rio)\b/i, 'categoria');
+        // Cor pelo nome, antes de sobrar texto: "Preto" não pode ser
+        // ignorado nem virar o preço.
+        pegar(/\b(preto|branco|prata|cinza|vermelho|azul|verde|amarelo|laranja|marrom|bege|dourado|vinho|roxo|rosa)\b/i, 'cor');
         pegar(/\b(manual|autom[aá]tico)\b/i, 'cambio');
         pegar(/\b(h[ií]brido|el[eé]trico|combust[aã]o)\b/i, 'motorizacao');
         pegar(/(\d+)\s*lugares?\b/i, 'lugares');
-        pegar(/(?:di[aá]ria|valor|r\$)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'valorDiaria');
+        pegar(/(?:di[aá]ria|valor|pre[cç]o|r\$)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'valorDiaria');
         pegar(/consumo\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'consumoKmLitro');
         // Números decimais restantes, na ordem: diária e consumo.
         const decimais = [...resto.matchAll(/\d+[.,]\d+/g)].map(m => m[0]);
@@ -609,14 +646,15 @@ async function excluirComSenha(url, mensagem) {
         const segmentos = resto.split(/[,;|]/).map(t => t.trim()).filter(t =>
             t && !/^\d+([.,]\d+)?$/.test(t) && !/^(km\/l|lugares?|r\$)$/i.test(t));
         const palavras = segmentos.flatMap(t => t.split(/\s+/)).filter(Boolean);
-        if (segmentos.length >= 3) {
+        if (segmentos.length >= 2) {
             bruto.marca = segmentos[0];
             bruto.modelo = segmentos[1];
-            bruto.cor = segmentos[segmentos.length - 1];
+            if (!bruto.cor && segmentos.length >= 3)
+                bruto.cor = segmentos[segmentos.length - 1];
         } else if (palavras.length >= 3) {
             bruto.marca = palavras[0];
             bruto.modelo = palavras[1];
-            bruto.cor = palavras.slice(2).join(' ');
+            if (!bruto.cor) bruto.cor = palavras.slice(2).join(' ');
         } else if (palavras.length === 2) {
             bruto.marca = palavras[0];
             bruto.modelo = palavras[1];
@@ -896,6 +934,22 @@ async function excluirComSenha(url, mensagem) {
         const texto = entrada.value.trim();
         if (!texto) return;
         entrada.value = '';
+        if (aguardandoSimCadastro && !cadastro) {
+            aguardandoSimCadastro = false;
+            if (/^s$/i.test(texto)) {
+                bolhaCadastro(texto, true);
+                iniciarCadastro();
+                return;
+            }
+            // Outra resposta é pedido novo: segue o fluxo normal.
+        }
+        if (!cadastro && normalizarBusca(texto) === 'cadastrar') {
+            bolha(texto, true);
+            aguardandoSimCadastro = true;
+            bolha('Você deseja cadastrar um veículo? Se sim, digite S. ' +
+                  'Se não, digite o que deseja.', false);
+            return;
+        }
         const ehCadastro = !!cadastro
             || /(cadastr|adicion|inclu|registr|novo|nova).{0,20}(ve[ií]culo|carro)/i.test(texto);
         if (ehCadastro) bolhaCadastro(texto, true); else bolha(texto, true);
