@@ -664,8 +664,9 @@ async function excluirComSenha(url, mensagem) {
                 const antes = texto.slice(0, achados[0].index)
                     .replace(/[,;|]\s*$/, '').trim();
                 let palavrasAntes = antes.split(/\s+/).filter(Boolean)
-                    .filter(pal => !['um','uma','de','do','da','cadastrar','veiculo','veículo']
-                        .includes(normalizarBusca(pal)));
+                    .filter(pal => !['um','uma','de','do','da','veiculo','veículo']
+                            .includes(normalizarBusca(pal))
+                        && !/^cadastr\w*$/.test(normalizarBusca(pal)));
                 const anoAntes = palavrasAntes.find(pal => /^(19|20)\d{2}$/.test(pal));
                 if (anoAntes && !bruto.ano) bruto.ano = anoAntes;
                 palavrasAntes = palavrasAntes.filter(pal => pal !== anoAntes);
@@ -1012,6 +1013,28 @@ async function excluirComSenha(url, mensagem) {
         mostrarResumoCadastro();
     }
 
+    // Qualquer forma da palavra cadastro vale como cadastrar:
+    // cadastro, cadastra, cadastrando, cadastrado, cadastrei,
+    // cadastramos, cadastros, com ou sem acento e erro leve de
+    // digitação (cadatro, cadasto, cadastar). Consulta com
+    // cadastrado(s) como adjetivo ("funcionários cadastrados",
+    // "quantos veículos cadastrados") continua sendo consulta.
+    function ehFormaCadastro(palavra) {
+        const p = normalizarBusca(palavra);
+        return /^cadastr\w*$/.test(p)
+            || /^(cadatro|cadasto|cadastar|cadastara|cadastrao|cadastros?)$/.test(p);
+    }
+    function palavrasCadastro(texto) {
+        return normalizarBusca(texto).split(' ').filter(Boolean)
+            .filter(ehFormaCadastro);
+    }
+    function ehConsultaCadastro(texto) {
+        const q = ' ' + normalizarBusca(texto) + ' ';
+        return /\b(quantos|quantas|quais|lista|listar|mostrar|mostra|ver|existem|tem)\b/.test(q)
+            || /\b(clientes|funcionarios|usuarios|veiculos|carros) cadastrad\w*\b/.test(q)
+            || /\bcadastrad\w* (no|na|nos|nas) (sistema|tela)\b/.test(q);
+    }
+
     async function enviar() {
         const texto = entrada.value.trim();
         if (!texto) return;
@@ -1025,29 +1048,43 @@ async function excluirComSenha(url, mensagem) {
             }
             // Outra resposta é pedido novo: segue o fluxo normal.
         }
-        if (!cadastro && ['novo cadastro', 'outro cadastro'].includes(normalizarBusca(texto))) {
+        const formasCadastro = palavrasCadastro(texto);
+        const temFormaCadastro = formasCadastro.length > 0;
+        const consultaCadastro = temFormaCadastro && ehConsultaCadastro(texto);
+        const qNorm = normalizarBusca(texto);
+        if (!cadastro && temFormaCadastro && !consultaCadastro
+                && /^(novo|outro|outra|nova) \w+$/.test(qNorm)) {
             bolhaCadastro(texto, true);
             iniciarCadastro();
             return;
         }
-        if (!cadastro && normalizarBusca(texto) === 'cadastrar') {
+        if (!cadastro && temFormaCadastro && !consultaCadastro
+                && qNorm.split(' ').filter(Boolean).length <= 3
+                && !/(cliente|funcionario|usuario|veiculo|carro)/.test(qNorm)) {
             bolha(texto, true);
             aguardandoSimCadastro = true;
             bolha('Você deseja cadastrar um veículo? Se sim, digite S. ' +
                   'Se não, digite o que deseja.', false);
             return;
         }
-        if (!cadastro && /(cadastr|adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcion[aá]rio|usu[aá]rio)/i.test(texto)) {
+        if (!cadastro && !consultaCadastro
+                && ((temFormaCadastro
+                        && /(cliente|funcionario|usuario)/.test(qNorm))
+                    || /(adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcion[aá]rio|usu[aá]rio)/i.test(texto))) {
             bolha(texto, true);
-            const ehFuncionario = /funcion[aá]rio|usu[aá]rio/i.test(texto);
+            const ehFuncionario = /(funcionario|usuario)/.test(qNorm);
             bolha(ehFuncionario
                 ? 'Pelo chat eu só cadastro veículo. Funcionário é cadastrado na tela de Funcionários, com a sua confirmação.'
                 : 'Pelo chat eu só cadastro veículo. Cliente é cadastrado na tela de Clientes, com a sua confirmação.',
                 false);
             return;
         }
+        const temDadosVeiculo = /[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/.test(texto)
+            && /(19\d{2}|20[0-3]\d)/.test(texto);
         const ehCadastro = !!cadastro
-            || /(cadastr|adicion|inclu|registr|novo|nova).{0,20}(ve[ií]culo|carro)/i.test(texto);
+            || (!consultaCadastro && temFormaCadastro
+                && (/(veiculo|carro)/.test(qNorm) || temDadosVeiculo))
+            || /(adicion|inclu|registr|novo|nova).{0,20}(ve[ií]culo|carro)/i.test(texto);
         if (ehCadastro) bolhaCadastro(texto, true); else bolha(texto, true);
 
         if (cadastro) { await responderCadastro(texto); return; }
@@ -1062,7 +1099,7 @@ async function excluirComSenha(url, mensagem) {
                              aguardandoConfirmacao: false, aguardandoMensagem: true,
                              faltantes: [] };
                 await processarMensagemUnica(texto
-                    .replace(/^(cadastr\w*|adicion\w*|inclu\w*|registr\w*|novo|nova)\s+(um\s+|uma\s+)?(ve[ií]culo|carro)\s*[:,-]?\s*/i, ''));
+                    .replace(/^(quero\s+|vou\s+|preciso\s+)?(cadastr\w*|cadatro|cadasto|cadastar|adicion\w*|inclu\w*|registr\w*|novo|nova)\s+(um\s+|uma\s+)?(ve[ií]culo|carro)?\s*[:,-]?\s*/i, ''));
                 return;
             }
             iniciarCadastro();

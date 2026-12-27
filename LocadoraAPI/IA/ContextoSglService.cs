@@ -85,7 +85,8 @@ public class ContextoSglService
                 "cadastrar", "cadastro", "devolucao", "devolucoes" };
             var respostaCurta = candidatos.Count > 1
                 && tokensResposta.Count is >= 1 and <= 3
-                && !tokensResposta.Any(t => palavrasChave.Contains(t));
+                && !tokensResposta.Any(t => palavrasChave.Contains(t)
+                    || t.StartsWith("cadastr"));
             if (respostaCurta)
             {
                 var escolhidos = ehNumero
@@ -155,7 +156,7 @@ public class ContextoSglService
         // cliente e funcionário são cadastrados nas telas próprias,
         // sem listar clientes como se fosse consulta.
         if (System.Text.RegularExpressions.Regex.IsMatch(q,
-                @"(cadastr|adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcionario|usuario)"))
+                @"(cadastr|cadatro|cadasto|cadastar|adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcionario|usuario)"))
         {
             var ehFuncionario = Contem(q, "funcionario", "usuario");
             return new ContextoRecuperado(string.Empty,
