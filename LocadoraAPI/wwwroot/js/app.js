@@ -129,8 +129,13 @@ function renderNavbar(paginaAtiva) {
 // foram cadastrados; placa toda em maiúsculas.
 function capitalizar(texto) {
     if (!texto) return '';
-    const t = String(texto).trim().toLowerCase();
-    return t.replace(/(^|\s)(\S)/g, (m, espaco, letra) => espaco + letra.toUpperCase());
+    const bruto = String(texto).trim();
+    if (/^mercedes-benz$/i.test(bruto)) return 'Mercedes-Benz';
+    const siglas = { gwm: 'GWM', byd: 'BYD', bmw: 'BMW', suv: 'SUV', vw: 'VW' };
+    return bruto.split(/\s+/).map(palavra =>
+        siglas[palavra.toLowerCase()]
+        || palavra.charAt(0).toUpperCase() + palavra.slice(1).toLowerCase()
+    ).join(' ');
 }
 function placaMaiuscula(placa) {
     return (placa || '').toUpperCase();
@@ -521,12 +526,18 @@ async function excluirComSenha(url, mensagem) {
     // comum é capitalizado (Fiat, Toyota).
     function converterMarca(texto) {
         const t = String(texto ?? '').trim();
+        const siglas = { gwm: 'GWM', byd: 'BYD', bmw: 'BMW', vw: 'VW' };
+        if (siglas[t.toLowerCase()]) return siglas[t.toLowerCase()];
+        if (/^mercedes-benz$/i.test(t)) return 'Mercedes-Benz';
         return /^[A-Z]{2,5}$/.test(t) ? t : capitalizarTexto(t);
     }
     function capitalizarTexto(texto) {
+        const siglas = { gwm: 'GWM', byd: 'BYD', bmw: 'BMW', suv: 'SUV', vw: 'VW' };
         return String(texto ?? '').trim().split(/\s+/).filter(Boolean)
-            .map(p => /\d/.test(p) ? p.toUpperCase()
-                : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
+            .map(p => siglas[p.toLowerCase()]
+                || (/^mercedes-benz$/i.test(p) ? 'Mercedes-Benz'
+                : /\d/.test(p) ? p.toUpperCase()
+                : p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()))
             .join(' ');
     }
     // Categoria falada ou escrita vira o valor gravado; "SUV Médio"
@@ -696,9 +707,14 @@ async function excluirComSenha(url, mensagem) {
         pegar(/\b(preto|branco|prata|cinza|vermelho|azul|verde|amarelo|laranja|marrom|bege|dourado|vinho|roxo|rosa)\b/i, 'cor');
         pegar(/\b(manual|autom[aá]tico)\b/i, 'cambio');
         pegar(/\b(h[ií]brido|el[eé]trico|combust[aã]o)\b/i, 'motorizacao');
-        pegar(/(\d+)\s*lugares?\b/i, 'lugares');
-        pegar(/(?:di[aá]ria|valor|pre[cç]o|r\$)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'valorDiaria');
-        pegar(/consumo\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i, 'consumoKmLitro');
+        pegar(/(\d+)\s*(?:lugares?|pessoas|assentos)\b/i, 'lugares');
+        if (!bruto.lugares) pegar(/leva\s*(\d+)\b/i, 'lugares');
+        pegar(/(?:di[aá]ria|valor|pre[cç]o|r\$)\s*(?:[:=]|é|de)?\s*(?:r\$\s*)?(\d+(?:[.,]\d+)?)/i, 'valorDiaria');
+        pegar(/consumo\s*(?:[:=]|é|de)?\s*(\d+(?:[.,]\d+)?)/i, 'consumoKmLitro');
+        if (!bruto.consumoKmLitro)
+            pegar(/(?:faz|roda|consome)\s*(\d+(?:[.,]\d+)?)\s*(?:km\/l|por litro|km por litro)/i, 'consumoKmLitro');
+        if (!bruto.consumoKmLitro)
+            pegar(/(\d+(?:[.,]\d+)?)\s*km\/l/i, 'consumoKmLitro');
         // Números decimais restantes, na ordem: diária e consumo.
         const decimais = [...resto.matchAll(/\d+[.,]\d+/g)].map(m => m[0]);
         if (!bruto.valorDiaria && decimais.length) bruto.valorDiaria = decimais.shift();
@@ -709,9 +725,14 @@ async function excluirComSenha(url, mensagem) {
         const rotulosSoltos = new Set(['marca', 'modelo', 'ano', 'placa', 'cor',
             'categoria', 'lugares', 'cambio', 'motorizacao', 'diaria', 'valor',
             'preco', 'consumo']);
+        const ligacoes = new Set(['um','uma','de','do','da','dos','das','e','a','o',
+            'com','para','por','litro','pessoas','pessoa','leva','faz','roda',
+            'consome','veiculo','carro','novo','nova']);
         const segmentos = resto.split(/[,;|]/)
             .map(t => t.trim().split(/\s+/)
-                .filter(palavra => !rotulosSoltos.has(normalizarBusca(palavra)))
+                .filter(palavra => !rotulosSoltos.has(normalizarBusca(palavra))
+                    && !ligacoes.has(normalizarBusca(palavra))
+                    && !/^cadastr\w*$/.test(normalizarBusca(palavra)))
                 .join(' '))
             .filter(t => t && !/^\d+([.,]\d+)?$/.test(t)
                 && !/^(km\/l|lugares?|r\$)$/i.test(t));
@@ -1048,6 +1069,10 @@ async function excluirComSenha(url, mensagem) {
             }
             // Outra resposta é pedido novo: segue o fluxo normal.
         }
+        if (['limpar', 'limpar chat', 'limpa', 'apagar conversa'].includes(normalizarBusca(texto))) {
+            painel.querySelector('#sglChatLimpar').click();
+            return;
+        }
         const formasCadastro = palavrasCadastro(texto);
         const temFormaCadastro = formasCadastro.length > 0;
         const consultaCadastro = temFormaCadastro && ehConsultaCadastro(texto);
@@ -1069,7 +1094,9 @@ async function excluirComSenha(url, mensagem) {
         }
         if (!cadastro && !consultaCadastro
                 && ((temFormaCadastro
-                        && /(cliente|funcionario|usuario)/.test(qNorm))
+                        && (/(cliente|funcionario|usuario)/.test(qNorm)
+                            || (/(cpf|mora na|mora em|endereco)/.test(qNorm)
+                                && !/(veiculo|carro)/.test(qNorm))))
                     || /(adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcion[aá]rio|usu[aá]rio)/i.test(texto))) {
             bolha(texto, true);
             const ehFuncionario = /(funcionario|usuario)/.test(qNorm);
@@ -1081,7 +1108,13 @@ async function excluirComSenha(url, mensagem) {
         }
         const temDadosVeiculo = /[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/.test(texto)
             && /(19\d{2}|20[0-3]\d)/.test(texto);
+        // Dados de veículo soltos, sem verbo ("GWM, Haval H6, 2027,
+        // XYZ9A87, Preto, SUV Médio, 5 lugares..."): é cadastro.
+        const dadosSoltos = temDadosVeiculo
+            && /(lugares|diaria|consumo|preco|valor|suv|hatch|seda|picape|manual|automatico|hibrido|eletrico|combustao)/.test(qNorm)
+            && !/(quem|qual|quais|quantos|onde|esta com)/.test(qNorm);
         const ehCadastro = !!cadastro
+            || dadosSoltos
             || (!consultaCadastro && temFormaCadastro
                 && (/(veiculo|carro)/.test(qNorm) || temDadosVeiculo))
             || /(adicion|inclu|registr|novo|nova).{0,20}(ve[ií]culo|carro)/i.test(texto);
@@ -1092,8 +1125,7 @@ async function excluirComSenha(url, mensagem) {
             // Dados já na primeira mensagem (placa e ano, ou vários
             // campos separados): aproveita e vai ao resumo ou pergunta
             // só o que falta, sem descartar pedindo o modo.
-            const temDados = /[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/.test(texto)
-                && /(19\d{2}|20[0-3]\d)/.test(texto);
+            const temDados = temDadosVeiculo;
             if (temDados) {
                 cadastro = { modo: 'mensagem', passo: 0, dados: {}, editando: null,
                              aguardandoConfirmacao: false, aguardandoMensagem: true,

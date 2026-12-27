@@ -64,7 +64,9 @@ public class IaService : IIaService
             .TakeLast(10).ToList();
         var perguntaMinuscula = pergunta.ToLowerInvariant();
         var referencial = new[] { "esse", "essa", "isso", "ele", "ela", "dele", "dela",
-                "qual locacao", "e o ", "e a " }
+                "qual locacao", "e o ", "e a ", "desse", "dessa", "valor pago",
+                "quanto foi", "mais informacoes", "mais informações", "e ele",
+                "e ela", "status dele", "status dela" }
             .Any(t => perguntaMinuscula.Contains(t));
         var nomeCurto = pergunta.Length < 40
             && pergunta.All(c => char.IsLetter(c) || char.IsWhiteSpace(c))
@@ -123,7 +125,7 @@ public class IaService : IIaService
             : "Conversa anterior (use como contexto: se a pergunta nova não disser de quem ou do que se trata, " +
               "refere-se ao assunto das perguntas anteriores):\n" +
               string.Join("\n", anteriores.Select(h =>
-                  $"- Funcionário: {h.Pergunta}\n  Assistente: {h.Resposta}")) + "\n\n";
+                  $"- Funcionário: {Redigir(h.Pergunta)}\n  Assistente: {Redigir(h.Resposta)}")) + "\n\n";
 
         var prompt =
             "Você é o assistente interno de uma locadora de veículos (SGL). " +
@@ -150,15 +152,14 @@ public class IaService : IIaService
             "termine na informacao, sem \"deseja ver\", \"quer que eu\" ou convite parecido. " +
             "Você apenas informa: nunca crie, conclua ou cancele locações.\n\n" +
             conversaAnterior +
-            $"Contexto recuperado do sistema:\n{contexto.Texto}\n\nPergunta do funcionário: {pergunta}";
+            $"Contexto recuperado do sistema:\n{contexto.Texto}\n\nPergunta do funcionário: {Redigir(pergunta)}";
 
         var resultado = await _provedor.GerarTextoAsync(prompt);
         var disponivel = resultado is not null;
         var resposta = disponivel
             ? LimparRespostaModelo(resultado!.Texto)
-            : "O assistente de IA está indisponível no momento. " +
-              "Com base nos dados recuperados do sistema:\n" +
-              contexto.Texto.Replace("Cabecalho da resposta: ", string.Empty);
+            : contexto.TextoLista
+              ?? contexto.Texto.Replace("Cabecalho da resposta: ", string.Empty);
         // Lista truncada ou com itens omitidos pelo modelo: usa a lista
         // completa montada a partir dos dados estruturados.
         if (contexto.ItensLista > 0 && contexto.TextoLista is not null)
@@ -170,7 +171,9 @@ public class IaService : IIaService
         }
         if (string.IsNullOrWhiteSpace(resposta))
             resposta = contexto.TextoLista
-                ?? contexto.Texto.Replace("Cabecalho da resposta: ", string.Empty);
+                ?? "Não consegui montar a resposta com os dados do sistema. " +
+                   "Reformule a pergunta com o nome, a placa ou o critério que procura.";
+        resposta = Redigir(resposta);
 
         cronometro.Stop();
         await RegistrarAsync(usuarioId, "chat", pergunta, resposta,
@@ -363,7 +366,13 @@ public class IaService : IIaService
             "pergunte ao usuário", "pergunte ao usuario", "cabecalho da resposta",
             "a pessoa foi encontrada", "apresente as principais",
             "responda de forma direta", "sem inventar dados", "atencao:",
-            "instrução interna", "instrucao interna",
+            "instrução interna", "instrucao interna", "voce apenas informa",
+            "você apenas informa", "nunca crie", "nunca conclua",
+            "com base no contexto", "com base nos dados recuperados",
+            "conversa anterior", "contexto recuperado", "contexto abaixo",
+            "assistente de ia esta indisponivel", "assistente de ia está indisponível",
+            "chave nao configurada", "chave não configurada", "falha do provedor",
+            "somente com base", "nao invente", "não invente",
             // Sem sugestão de pergunta no fim da resposta.
             "deseja ver", "quer ver os", "quer ver as", "quer que eu",
             "posso ajudar com mais", "precisa de mais alguma"
@@ -385,6 +394,16 @@ public class IaService : IIaService
         return string.Join("\n", linhas).Trim();
     }
 
+    // E-mail e CPF nunca vão ao modelo, nunca voltam na resposta e
+    // não ficam gravados na auditoria.
+    private static string Redigir(string texto)
+    {
+        var semEmail = System.Text.RegularExpressions.Regex.Replace(texto,
+            @"[\w.+-]+@[\w-]+\.[\w.]+", "[e-mail ocultado]");
+        return System.Text.RegularExpressions.Regex.Replace(semEmail,
+            @"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b", "[CPF ocultado]");
+    }
+
     private async Task RegistrarAsync(int usuarioId, string tipo, string pergunta,
         string resposta, string fontes, long duracaoMs, ResultadoModelo? resultado)
     {
@@ -394,8 +413,8 @@ public class IaService : IIaService
             {
                 UsuarioId = usuarioId,
                 Tipo = tipo,
-                Pergunta = pergunta.Length > 1000 ? pergunta[..1000] : pergunta,
-                Resposta = resposta.Length > 4000 ? resposta[..4000] : resposta,
+                Pergunta = Redigir(pergunta.Length > 1000 ? pergunta[..1000] : pergunta),
+                Resposta = Redigir(resposta.Length > 4000 ? resposta[..4000] : resposta),
                 Fontes = fontes.Length > 2000 ? fontes[..2000] : fontes,
                 Modelo = _provedor.Modelo,
                 DuracaoMs = duracaoMs,

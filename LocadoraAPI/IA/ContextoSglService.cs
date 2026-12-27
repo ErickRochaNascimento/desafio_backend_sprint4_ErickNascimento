@@ -46,6 +46,15 @@ public class ContextoSglService
         var acoes = new List<AcaoChat>();
         var sb = new StringBuilder();
         var q = Normalizar(pergunta);
+        // Erro de digitação em palavra-chave não vira "não encontrei".
+        q = System.Text.RegularExpressions.Regex.Replace(q,
+            @"\b(clinete|clinte|client)\b", "cliente");
+        q = System.Text.RegularExpressions.Regex.Replace(q,
+            @"\b(veiuclo|veiculoo|caroo)\b", "veiculo");
+        q = System.Text.RegularExpressions.Regex.Replace(q,
+            @"\b(qem|quemh)\b", "quem");
+        q = System.Text.RegularExpressions.Regex.Replace(q,
+            @"\b(locacois|locacoe|locassao)\b", "locacoes");
         // Hoje no fuso de Salvador, não no UTC do servidor: à noite
         // o UTC já virou o dia e devolução/vencida sairiam erradas.
         var hoje = HojeBahia();
@@ -158,7 +167,10 @@ public class ContextoSglService
         // cliente e funcionário são cadastrados nas telas próprias,
         // sem listar clientes como se fosse consulta.
         if (System.Text.RegularExpressions.Regex.IsMatch(q,
-                @"(cadastr|cadatro|cadasto|cadastar|adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcionario|usuario)"))
+                @"(cadastr|cadatro|cadasto|cadastar|adicion|inclu|registr|novo|nova)\w*\b[^.]{0,60}\b(cliente|funcionario|usuario)\b")
+            || (System.Text.RegularExpressions.Regex.IsMatch(q, @"\bcadastr\w*\b")
+                && Contem(q, "cpf", "mora na", "mora em", "endereco")
+                && !Contem(q, "veiculo", "carro")))
         {
             var ehFuncionario = Contem(q, "funcionario", "usuario");
             return new ContextoRecuperado(string.Empty,
@@ -167,6 +179,21 @@ public class ContextoSglService
                 RespostaDireta: ehFuncionario
                     ? "Pelo chat eu só cadastro veículo. Funcionário é cadastrado na tela de Funcionários, com a sua confirmação."
                     : "Pelo chat eu só cadastro veículo. Cliente é cadastrado na tela de Clientes, com a sua confirmação.");
+        }
+
+        // Privacidade: e-mail/CPF/endereço não identificam pessoa no
+        // chat (busca por e-mail aguarda decisão do Erick) e nunca
+        // vão para o modelo nem voltam na resposta.
+        if (System.Text.RegularExpressions.Regex.IsMatch(pergunta,
+                @"[\w.+-]+@[\w-]+\.[\w.]+|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
+            || Contem(q, "email", "e-mail", "cpf", "endereco", "telefone", "celular"))
+        {
+            return new ContextoRecuperado(string.Empty, new List<string>(),
+                new List<AcaoChat>(),
+                RespostaDireta:
+                    "Não consulto pessoa por e-mail, CPF, endereço ou telefone pelo chat, " +
+                    "e esses dados não são exibidos aqui. Consulte pelo nome ou pelo " +
+                    "sobrenome; os contatos ficam no cadastro, nas telas de Clientes e Funcionários.");
         }
 
         // Fora do escopo conhecido (tempo, jogo, receita...): recusa
@@ -178,11 +205,13 @@ public class ContextoSglService
                 new List<AcaoChat>(), ForaDoEscopo: true);
 
         var pedeRecomendacao = Contem(q, "recomend", "indica", "indique",
-            "sugira", "sugere", "sugerir")
+            "sugira", "sugere", "sugerir", "me mostra um", "me mostre um")
             || (Contem(q, "preciso de um carro", "preciso de um veiculo",
                     "quero um carro", "quero um veiculo", "qual veiculo",
-                    "qual carro")
-                && Contem(q, "viagem", "viajar", "carga", "cidade", "transportar"));
+                    "qual carro", "preciso de carro", "quero carro")
+                && Contem(q, "viagem", "viajar", "carga", "cidade", "transportar",
+                    "lugares", "pessoas", "automatico", "manual", "hibrido",
+                    "eletrico", "suv", "picape", "hatch", "seda"));
         var usoCitado = Contem(q, "carga", "transportar") ? "carga"
             : Contem(q, "viagem", "viajar") ? "viagem"
             : Contem(q, "cidade") ? "cidade" : null;
@@ -201,7 +230,7 @@ public class ContextoSglService
             && !(pedeRecomendacao
                  && (CategoriaCitada(q) is not null || usoCitado is not null
                      || System.Text.RegularExpressions.Regex.IsMatch(q,
-                         @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d"))))
+                         @"\d+\s*(pessoas|lugares)|para\s*\d+\b|ate\s*(r\$\s*)?\d"))))
         {
             var textoQualidade =
                 "Para avaliar qualidade e custo-benefício, use a Recomendação de veículo " +
@@ -346,14 +375,41 @@ public class ContextoSglService
             : tokensPergunta.Any(t => t.StartsWith("eletric")) ? TipoMotorizacao.Eletrico
             : tokensPergunta.Any(t => t.StartsWith("combust")) ? TipoMotorizacao.Combustao
             : null;
+        var mLugaresFiltro = System.Text.RegularExpressions.Regex.Match(q,
+            @"(\d+)\s*(?:lugares|pessoas|assentos)");
+        var lugaresCitados = mLugaresFiltro.Success
+            ? int.Parse(mLugaresFiltro.Groups[1].Value) : 0;
+        // Filtro citado sozinho ("picape azul", "de 7 lugares") já é
+        // consulta de veículo: nunca cai na frota inteira.
         var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0
                 || motorizacaoCitada != null || categoriaCitada != null
-                || suvGenerico || cambioCitado != null)
-            && Contem(q, "veiculo", "carro", "frota", "tenho", "quais", "algum", "alguma", "tem", "categoria", "cambio");
+                || suvGenerico || cambioCitado != null || lugaresCitados > 0)
+            && !Contem(q, "locacao", "locacoes", "cliente", "funcionario")
+            && !pedeRecomendacao;
         // "Quais carros brancos tem?" é lista por cor (inclui alugados),
         // não lista de disponíveis: sem as duas seções duplicadas.
         if (querCorOuMarca && !Contem(q, "disponiv", "livre"))
             querDisponiveis = false;
+
+        // Marca conhecida sem veículo na frota responde zero, não
+        // "não encontrei": "quantos Ford tem?" com nenhum Ford.
+        var marcasConhecidas = new[] { "ford", "renault", "nissan", "honda",
+            "toyota", "fiat", "chevrolet", "volkswagen", "hyundai", "jeep",
+            "peugeot", "citroen", "kia", "mitsubishi", "suzuki", "audi",
+            "bmw", "mercedes", "byd", "gwm", "troller", "porsche", "ram" };
+        var marcaZero = marcasConhecidas.FirstOrDefault(m =>
+            Tokenizar(q).Contains(m)
+            && !veiculos.Any(v => Normalizar(v.Marca).Contains(m)));
+        if (marcaZero is not null && Contem(q, "quantos", "quantas", "tem",
+                "veiculo", "carro", "frota", "existem", "algum"))
+        {
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { "Frota completa (" + veiculos.Count + ")" },
+                new List<AcaoChat>(),
+                RespostaDireta:
+                    $"Não há nenhum veículo {CapitalizarAtributo(marcaZero)} na frota: " +
+                    $"são {Plural(veiculos.Count, "veículo", "veículos")} de outras marcas.");
+        }
 
         // Recomendação pedida em frase, com critérios: responde com
         // os disponíveis que combinam (categoria, lugares, orçamento,
@@ -365,8 +421,10 @@ public class ContextoSglService
                     @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d")))
         {
             var mLugares = System.Text.RegularExpressions.Regex.Match(q,
-                @"(\d+)\s*(?:pessoas|lugares)");
-            var lugaresPedidos = mLugares.Success ? int.Parse(mLugares.Groups[1].Value) : 0;
+                @"(\d+)\s*(?:pessoas|lugares|assentos)|para\s*(\d+)\b");
+            var lugaresPedidos = mLugares.Success
+                ? int.Parse(mLugares.Groups[1].Success ? mLugares.Groups[1].Value
+                    : mLugares.Groups[2].Value) : 0;
             var mOrcamento = System.Text.RegularExpressions.Regex.Match(q,
                 @"ate\s*(?:r\$\s*)?(\d+(?:[.,]\d+)?)");
             var orcamentoPedido = mOrcamento.Success
@@ -397,6 +455,8 @@ public class ContextoSglService
                 .Where(v => orcamentoPedido <= 0 || v.ValorDiaria <= orcamentoPedido)
                 .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
                 .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
+                .Where(v => coresCitadasNorm.Count == 0 || coresCitadasNorm.Contains(Normalizar(v.Cor)))
+                .Where(v => marcasCitadasNorm.Count == 0 || marcasCitadasNorm.Contains(Normalizar(v.Marca)))
                 .OrderBy(v => v.ValorDiaria)
                 .Take(3)
                 .ToList();
@@ -469,7 +529,18 @@ public class ContextoSglService
             .GroupBy(nome => Normalizar(nome))
             .Select(g => g.First())
             .ToList();
+        // Nome completo dado elimina candidato com primeiro nome
+        // diferente e só uma parte em comum: "Ana Beatriz Silva"
+        // nunca responde as locações de "Beatriz Santos Lima".
+        bool NomeCompativel(string nome)
+        {
+            if (palavras.Count < 2) return true;
+            var partes = Tokenizar(Normalizar(nome));
+            return (partes.Count > 0 && partes[0] == palavras[0])
+                || PontosNome(nome, palavras) >= 2;
+        }
         var clientesCitados = nomesClientes
+            .Where(NomeCompativel)
             .Select(nome => new { Nome = nome, Pontos = PontosNome(nome, palavras) })
             .Where(c => c.Pontos > 0)
             .ToList();
@@ -491,6 +562,7 @@ public class ContextoSglService
             .Select(u => new { u.Id, u.Nome, u.Perfil })
             .ToListAsync();
         var usuariosCitados = todosUsuarios
+            .Where(u => NomeCompativel(u.Nome))
             .Select(u => new { u.Id, u.Nome, u.Perfil, Pontos = PontosNome(u.Nome, palavras) })
             .Where(u => u.Pontos > 0)
             .ToList();
@@ -538,7 +610,10 @@ public class ContextoSglService
                      "encerra", "encerrar") ? ("concluir", "concluí", "concluo")
             : Contem(q, "exclui", "excluir", "exclua", "apaga", "apagar", "deleta", "deletar")
                 ? ("excluir", "excluí", "excluo")
-            : Contem(q, "edita", "editar", "altera", "alterar") ? ("editar", "editei", "edito")
+            : Contem(q, "edita", "editar", "altera", "alterar", "muda", "mudar",
+                     "mude", "troca", "trocar", "troque", "atualiza", "atualizar",
+                     "corrige", "corrigir", "ajusta", "ajustar", "modifica",
+                     "modificar") ? ("editar", "editei", "edito")
             : Contem(q, "cria", "criar", "crie", "agenda", "agendar", "reservar",
                      "alugar", "faz uma locacao", "fazer uma locacao",
                      "nova locacao", "novo aluguel") ? ("criar", "criei", "crio")
@@ -548,12 +623,17 @@ public class ContextoSglService
         // confirmação e senha na própria tela).
         if (verboAcao is not null && verboAcao.Value.Item1 is "editar" or "excluir"
             && Contem(q, "cliente", "funcionario", "usuario", "veiculo", "carro",
-                "diaria", "preco", "valor", "consumo", "placa", "categoria")
+                "diaria", "preco", "valor", "consumo", "placa", "categoria",
+                "cor", "marca", "modelo", "ano", "lugares", "cambio", "nome",
+                "cargo")
             && !Contem(q, "locacao", "locacoes"))
         {
-            var (tela, url) = Contem(q, "funcionario", "usuario")
+            var (tela, url) = Contem(q, "funcionario", "usuario", "cargo")
                 ? ("Funcionários", "/funcionarios.html")
-                : Contem(q, "veiculo", "carro")
+                : Contem(q, "veiculo", "carro", "diaria", "preco", "valor",
+                        "consumo", "placa", "categoria", "cor", "marca",
+                        "modelo", "ano", "lugares", "cambio")
+                    || veiculosCitados.Count > 0
                     ? ("Veículos", "/veiculos.html")
                     : ("Clientes", "/clientes.html");
             return new ContextoRecuperado(string.Empty,
@@ -641,6 +721,27 @@ public class ContextoSglService
                 RespostaDireta: textoDesambiguacao);
         }
 
+        // Pessoa procurada e não encontrada: diz o que procurou, sem
+        // trocar por outra pessoa e sem frase genérica. Existe sem
+        // locação já responde acima; dado privado já recusou antes.
+        if (clientesCitados.Count == 0 && usuariosCitados.Count == 0
+            && palavras.Count > 0
+            && (querQuem || Contem(q, "locacao", "locacoes", "fez", "cliente",
+                    "funcionario", "cargo"))
+            && !querCorOuMarca && veiculosCitados.Count == 0
+            && !Contem(q, "quais clientes", "lista de clientes", "todos os clientes",
+                    "quais funcionarios", "lista de funcionarios",
+                    "funcionarios cadastrados", "clientes cadastrados"))
+        {
+            var procurado = string.Join(" ", palavras.Select(CapitalizarAtributo));
+            return new ContextoRecuperado(string.Empty, new List<string>(),
+                new List<AcaoChat>(),
+                RespostaDireta:
+                    $"Não encontrei cliente nem funcionário com o nome {procurado} " +
+                    "nos cadastros. Confira a grafia ou informe o nome completo " +
+                    "ou o sobrenome.");
+        }
+
         // Funcionários: lista direta quando pedem os cadastrados, e
         // ficha direta da pessoa certa quando citam nome e cargo,
         // sem confundir sobrenome com cliente homônimo.
@@ -671,8 +772,10 @@ public class ContextoSglService
 
         // "Quais locações <cliente> fez?": lista as locações dela,
         // não só o perfil.
-        if (clientesCitados.Count == 1 && Contem(q, "locacao", "locacoes")
-            && !Contem(q, "quem", "total", "gastou", "pagou", "quanto"))
+        if (clientesCitados.Count == 1
+            && (Contem(q, "locacao", "locacoes")
+                || (Contem(q, "fez", "feitas") && !papelFuncionario))
+            && !Contem(q, "quem", "total", "gastou", "pagou"))
         {
             var nomeLocs = clientesCitados[0].Nome;
             var locsCliente = todasLocacoes
@@ -1134,6 +1237,7 @@ public class ContextoSglService
                     is CategoriaVeiculo.SuvCompacto or CategoriaVeiculo.SuvGrande
                     or CategoriaVeiculo.SuvCompacto4x4 or CategoriaVeiculo.SuvGrande4x4)
                 .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
+                .Where(v => lugaresCitados == 0 || v.Lugares >= lugaresCitados)
                 .ToList();
             var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas)
                 .Concat(motorizacaoCitada == null
@@ -1144,7 +1248,10 @@ public class ContextoSglService
                     : new[] { RotuloCategoria(categoriaCitada.Value) })
                 .Concat(cambioCitado == null
                     ? Enumerable.Empty<string>()
-                    : new[] { $"câmbio {RotuloCambio(cambioCitado.Value)}" }));
+                    : new[] { $"câmbio {RotuloCambio(cambioCitado.Value)}" })
+                .Concat(lugaresCitados == 0
+                    ? Enumerable.Empty<string>()
+                    : new[] { $"de {Plural(lugaresCitados, "lugar", "lugares")} ou mais" }));
             // Escopo pela intenção: pergunta de veículo filtrada por
             // marca/cor/motorização/status responde só com a lista
             // filtrada (resposta direta, sem passar pelo modelo), para
@@ -1166,6 +1273,7 @@ public class ContextoSglService
                     is CategoriaVeiculo.SuvCompacto or CategoriaVeiculo.SuvGrande
                     or CategoriaVeiculo.SuvCompacto4x4 or CategoriaVeiculo.SuvGrande4x4)
                 .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
+                .Where(v => lugaresCitados == 0 || v.Lugares >= lugaresCitados)
                 .Count();
             // Reserva futura não conta como alugado: o cabeçalho separa
             // quem está alugado de quem só está reservado.
@@ -1196,8 +1304,9 @@ public class ContextoSglService
                           $"{(Contem(q, "disponiv", "livre") ? "no momento" : "nesta consulta")}:"
                         : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo}, " +
                           $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
-            var linhasFiltrados = filtrados
-                .Select(v => LinhaListaVeiculos(v, filtrados.Count, todasLocacoes, hoje));
+            var linhasFiltrados = ResumirLinhas(filtrados
+                .Select(v => LinhaListaVeiculos(v, filtrados.Count, todasLocacoes, hoje))
+                .ToList());
             return new ContextoRecuperado(string.Empty,
                 new List<string> { $"Veículos {rotulo} ({filtrados.Count})" },
                 new List<AcaoChat>(),
@@ -1210,8 +1319,9 @@ public class ContextoSglService
         {
             sb.AppendLine($"Cabecalho da resposta: Encontrei {Plural(veiculos.Count, "veículo", "veículos")} na frota, " +
                           $"{Plural(disponiveis.Count, "disponível", "disponíveis")}:");
-            foreach (var v in veiculos)
-                sb.AppendLine(LinhaListaVeiculos(v, veiculos.Count, todasLocacoes, hoje));
+            foreach (var linha in ResumirLinhas(veiculos
+                .Select(v => LinhaListaVeiculos(v, veiculos.Count, todasLocacoes, hoje)).ToList()))
+                sb.AppendLine(linha);
             fontes.Add($"Frota completa ({veiculos.Count})");
         }
 
@@ -1222,8 +1332,9 @@ public class ContextoSglService
                 : $"Cabecalho da resposta: Tem {Plural(disponiveis.Count, "veículo disponível", "veículos disponíveis")}, segue:");
             if (disponiveis.Count == 0)
                 fontes.Add("Resumo da frota");
-            foreach (var v in disponiveis)
-                sb.AppendLine(LinhaListaVeiculos(v, disponiveis.Count));
+            foreach (var linha in ResumirLinhas(disponiveis
+                .Select(v => LinhaListaVeiculos(v, disponiveis.Count)).ToList()))
+                sb.AppendLine(linha);
             if (disponiveis.Count > 0)
                 fontes.Add($"Veículos disponíveis ({disponiveis.Count})");
         }
@@ -1696,6 +1807,17 @@ public class ContextoSglService
                $"{v.Ano} {v.Placa.ToUpperInvariant()} {situacao}";
     }
 
+    // Lista longa resumida no chat: mostra os primeiros e conta o
+    // restante, em vez de despejar dezenas de linhas.
+    private static List<string> ResumirLinhas(List<string> linhas, int maximo = 12)
+    {
+        if (linhas.Count <= maximo) return linhas;
+        var resumo = linhas.Take(maximo).ToList();
+        resumo.Add($"- E mais {linhas.Count - maximo} veículos. " +
+            "Refine por marca, cor ou categoria, ou veja a lista completa na tela de Veículos.");
+        return resumo;
+    }
+
     private static string LinhaListaVeiculos(Veiculo v, int totalLista,
         List<Locacao>? locacoes = null, DateTime? hoje = null)
         => totalLista > 3
@@ -1765,7 +1887,8 @@ public class ContextoSglService
     private static string CapitalizarAtributo(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return string.Empty;
-        var siglas = new HashSet<string> { "suv", "bmw", "vw" };
+        if (Normalizar(texto.Trim()) == "mercedes-benz") return "Mercedes-Benz";
+        var siglas = new HashSet<string> { "suv", "bmw", "vw", "gwm", "byd" };
         return string.Join(" ", texto.Trim()
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(palavra =>
