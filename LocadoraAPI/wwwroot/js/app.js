@@ -631,8 +631,25 @@ async function excluirComSenha(url, mensagem) {
                 const fim = i + 1 < achados.length ? achados[i + 1].index : texto.length;
                 let valor = texto.slice(inicio, fim)
                     .split(/[;|\n]/)[0]
-                    .split(/,\s+(?=\d)/)[0]
                     .replace(/,\s*$/, '').trim();
+                // Linguagem natural: "diária de R$ 149,90 e consumo...",
+                // "consumo de 13,7 km/l", "motorização a combustão".
+                // Número é extraído inteiro, com a vírgula decimal.
+                if (['ano','lugares','valorDiaria','consumoKmLitro'].includes(chave)) {
+                    const num = valor.match(/\d+(?:[.,]\d+)?/);
+                    if (num) valor = num[0];
+                } else if (chave === 'motorizacao') {
+                    const m = valor.match(/h[ií]brido|el[eé]trico|combust[aã]o/i);
+                    if (m) valor = m[0];
+                } else if (chave === 'cambio') {
+                    const m = valor.match(/manual|autom[aá]tico/i);
+                    if (m) valor = m[0];
+                } else if (chave === 'cor') {
+                    valor = valor.split(/[,\s]+/).filter(Boolean)[0] || valor;
+                } else {
+                    valor = valor.split(/,\s+(?=\d)/)[0]
+                        .replace(/\s+e\s+$/, '').trim();
+                }
                 // "5 lugares": o número pode vir antes do rótulo.
                 if (chave === 'lugares' && !/\d/.test(valor)) {
                     const antes = texto.slice(0, m.index).match(/(\d+)\s*$/);
@@ -646,13 +663,22 @@ async function excluirComSenha(url, mensagem) {
             if (!bruto.marca && achados.length) {
                 const antes = texto.slice(0, achados[0].index)
                     .replace(/[,;|]\s*$/, '').trim();
-                const palavrasAntes = antes.split(/\s+/).filter(Boolean);
+                let palavrasAntes = antes.split(/\s+/).filter(Boolean)
+                    .filter(pal => !['um','uma','de','do','da','cadastrar','veiculo','veículo']
+                        .includes(normalizarBusca(pal)));
+                const anoAntes = palavrasAntes.find(pal => /^(19|20)\d{2}$/.test(pal));
+                if (anoAntes && !bruto.ano) bruto.ano = anoAntes;
+                palavrasAntes = palavrasAntes.filter(pal => pal !== anoAntes);
                 if (palavrasAntes.length >= 2) {
                     bruto.marca = palavrasAntes[0];
                     if (!bruto.modelo) bruto.modelo = palavrasAntes.slice(1).join(' ');
                 } else if (palavrasAntes.length === 1) {
                     bruto.marca = palavrasAntes[0];
                 }
+            }
+            if (!bruto.ano) {
+                const anoSolto = texto.match(/\b(19\d{2}|20[0-3]\d)\b/);
+                if (anoSolto) bruto.ano = anoSolto[1];
             }
             return bruto;
         }

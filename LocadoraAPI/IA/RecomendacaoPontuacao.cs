@@ -94,9 +94,16 @@ public static class RecomendacaoPontuacao
         var categoriasDesejadas = CategoriasDesejadas(c);
         if (!string.IsNullOrWhiteSpace(c.Categoria) && categoriasDesejadas is not null)
             Selo(categoriasDesejadas.Contains(NormalizarCategoria(v.Categoria)), "categoria");
-        else if (!string.IsNullOrWhiteSpace(c.Uso) && categoriasDesejadas is not null)
-            Selo(categoriasDesejadas.Contains(NormalizarCategoria(v.Categoria)),
-                $"uso: {c.Uso.Trim().ToLowerInvariant()}");
+        // Selo de uso aparece também combinando uso com categoria e
+        // demais critérios, avaliado pelo conjunto do próprio uso.
+        if (!string.IsNullOrWhiteSpace(c.Uso))
+        {
+            var categoriasUso = CategoriasDesejadas(
+                c with { Categoria = null });
+            if (categoriasUso is not null)
+                Selo(categoriasUso.Contains(NormalizarCategoria(v.Categoria)),
+                    $"uso: {c.Uso.Trim().ToLowerInvariant()}");
+        }
         if (!string.IsNullOrWhiteSpace(c.Motorizacao))
             Selo(string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase),
                 "motorização");

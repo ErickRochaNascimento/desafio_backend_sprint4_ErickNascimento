@@ -174,17 +174,29 @@ public class ContextoSglService
             return new ContextoRecuperado(string.Empty, new List<string>(),
                 new List<AcaoChat>(), ForaDoEscopo: true);
 
+        var pedeRecomendacao = Contem(q, "recomend", "indica", "indique",
+            "sugira", "sugere", "sugerir")
+            || (Contem(q, "preciso de um carro", "preciso de um veiculo",
+                    "quero um carro", "quero um veiculo", "qual veiculo",
+                    "qual carro")
+                && Contem(q, "viagem", "viajar", "carga", "cidade", "transportar"));
+        var usoCitado = Contem(q, "carga", "transportar") ? "carga"
+            : Contem(q, "viagem", "viajar") ? "viagem"
+            : Contem(q, "cidade") ? "cidade" : null;
         if (Contem(q, "qualidade", "vale a pena", "custo beneficio", "qual e melhor",
                 "qual melhor", "melhor veiculo", "melhor carro", "qual escolher",
-                "qual devo", "qual comprar", "recomend",
+                "qual devo", "qual comprar", "recomend", "indica", "indique",
+                "sugira", "sugere",
                 "mais economico", "bom carro", "carro bom")
             && !Contem(q, "mais barato", "menor diaria", "menor preco", "mais em conta",
                 "mais caro", "maior diaria", "maior preco")
-            // Recomendação com critérios na frase ("recomende um SUV
-            // grande 4x4 para 7 pessoas até R$ 600") é respondida com
-            // os veículos que combinam, não com a explicação genérica.
-            && !(Contem(q, "recomend")
-                 && (CategoriaCitada(q) is not null
+            // Recomendação com critérios ou uso na frase ("recomende um
+            // SUV grande 4x4 para 7 pessoas até R$ 600", "indica para
+            // transportar carga", "sugira para viagem longa") é
+            // respondida com os veículos que combinam, não com a
+            // explicação genérica.
+            && !(pedeRecomendacao
+                 && (CategoriaCitada(q) is not null || usoCitado is not null
                      || System.Text.RegularExpressions.Regex.IsMatch(q,
                          @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d"))))
         {
@@ -218,7 +230,8 @@ public class ContextoSglService
         var querQualidade = !querMaisBaratoTmp && !querMaisCaroTmp && Contem(q,
             "qualidade", "vale a pena", "custo beneficio", "qual e melhor",
             "qual melhor", "melhor veiculo", "melhor carro", "qual escolher",
-            "qual devo", "qual comprar", "recomend",
+            "qual devo", "qual comprar", "recomend", "indica", "indique",
+            "sugira", "sugere",
             "mais economico", "qualidade do", "bom carro", "carro bom");
         var querDevolucoes = !querMaisBaratoTmp && !querMaisCaroTmp && !querQualidade
             && (Contem(q, "devolu", "vence", "vencid", "atras", "entrega")
@@ -303,13 +316,19 @@ public class ContextoSglService
                 .Select(g => g.First())
                 .Where(marca => Tokenizar(Normalizar(marca)).Any(parte =>
                     parte.Length >= 4 && Tokenizar(q).Any(tok =>
-                        tok.Length >= 4 && DistanciaEdicao(tok, parte) <= 2)))
+                        tok.Length >= 4 && !PalavrasGenericas.Contains(tok)
+                        && tok[0] == parte[0]
+                        && DistanciaEdicao(tok, parte) <= 2)))
                 .Select(CapitalizarAtributo)
                 .ToList();
         // Categoria citada ("categoria Esportivo", "SUV Grande 4x4")
         // e câmbio citado ("câmbio manual") filtram a lista igual a
         // cor, marca e motorização.
         var categoriaCitada = CategoriaCitada(q);
+        // "categoria SUV"/"quais SUVs": genérico traz todos os SUV,
+        // sem devolver a frota inteira.
+        var suvGenerico = categoriaCitada is null
+            && Tokenizar(q).Any(t => t is "suv" or "suvs");
         TipoCambio? cambioCitado =
             Tokenizar(q).Any(tok => tok.StartsWith("manual")) ? TipoCambio.Manual
             : Tokenizar(q).Any(tok => tok.StartsWith("automatic")) ? TipoCambio.Automatico
@@ -326,7 +345,7 @@ public class ContextoSglService
             : null;
         var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0
                 || motorizacaoCitada != null || categoriaCitada != null
-                || cambioCitado != null)
+                || suvGenerico || cambioCitado != null)
             && Contem(q, "veiculo", "carro", "frota", "tenho", "quais", "algum", "alguma", "tem", "categoria", "cambio");
         // "Quais carros brancos tem?" é lista por cor (inclui alugados),
         // não lista de disponíveis: sem as duas seções duplicadas.
@@ -337,8 +356,8 @@ public class ContextoSglService
         // os disponíveis que combinam (categoria, lugares, orçamento,
         // câmbio, motorização), sem listar a frota inteira, e aponta
         // a Recomendação da tela inicial para a nota completa.
-        if (Contem(q, "recomend")
-            && (categoriaCitada != null
+        if (pedeRecomendacao
+            && (categoriaCitada != null || suvGenerico || usoCitado is not null
                 || System.Text.RegularExpressions.Regex.IsMatch(q,
                     @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d")))
         {
@@ -351,9 +370,26 @@ public class ContextoSglService
                 ? decimal.Parse(mOrcamento.Groups[1].Value.Replace(".", ","),
                     System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))
                 : 0m;
+            var categoriasUso = usoCitado switch
+            {
+                "cidade" => new[] { CategoriaVeiculo.Subcompacto, CategoriaVeiculo.Compacto },
+                "viagem" => new[] { CategoriaVeiculo.Medio, CategoriaVeiculo.Grande,
+                    CategoriaVeiculo.SuvCompacto, CategoriaVeiculo.SuvGrande,
+                    CategoriaVeiculo.SuvCompacto4x4, CategoriaVeiculo.SuvGrande4x4 },
+                "carga" => new[] { CategoriaVeiculo.PicapeCompacta, CategoriaVeiculo.Picape },
+                _ => Array.Empty<CategoriaVeiculo>()
+            };
             var combinam = disponiveis
                 .Where(v => categoriaCitada == null
                     || NormalizarCategoriaVeiculo(v.Categoria) == categoriaCitada)
+                .Where(v => !suvGenerico || NormalizarCategoriaVeiculo(v.Categoria)
+                    is CategoriaVeiculo.SuvCompacto or CategoriaVeiculo.SuvGrande
+                    or CategoriaVeiculo.SuvCompacto4x4 or CategoriaVeiculo.SuvGrande4x4)
+                .Where(v => !suvGenerico || NormalizarCategoriaVeiculo(v.Categoria)
+                    is CategoriaVeiculo.SuvCompacto or CategoriaVeiculo.SuvGrande
+                    or CategoriaVeiculo.SuvCompacto4x4 or CategoriaVeiculo.SuvGrande4x4)
+                .Where(v => categoriasUso.Length == 0
+                    || categoriasUso.Contains(NormalizarCategoriaVeiculo(v.Categoria)))
                 .Where(v => lugaresPedidos == 0 || v.Lugares >= lugaresPedidos)
                 .Where(v => orcamentoPedido <= 0 || v.ValorDiaria <= orcamentoPedido)
                 .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
@@ -363,7 +399,9 @@ public class ContextoSglService
                 .ToList();
             var criteriosTexto = string.Join(", ", new[]
             {
-                categoriaCitada == null ? null : RotuloCategoria(categoriaCitada.Value),
+                categoriaCitada == null
+                    ? (suvGenerico ? "SUV" : usoCitado is null ? null : $"uso: {usoCitado}")
+                    : RotuloCategoria(categoriaCitada.Value),
                 lugaresPedidos > 0 ? Plural(lugaresPedidos, "lugar", "lugares") : null,
                 orcamentoPedido > 0
                     ? $"até {RecomendacaoPontuacao.Moeda(orcamentoPedido)}/dia" : null,
@@ -468,8 +506,13 @@ public class ContextoSglService
         // funcionário) apresenta os dois.
         var pontosCliente = clientesCitados.Count > 0 ? clientesCitados.Max(c => c.Pontos) : 0;
         var pontosUsuario = usuariosCitados.Count > 0 ? usuariosCitados.Max(u => u.Pontos) : 0;
-        var papelFuncionario = querLocacoesDoFuncionario
-            || (Contem(q, "funcionario", "usuario") && usuariosCitados.Count > 0);
+        // "fez" sozinho é do cliente ("locações a Beatriz fez?");
+        // funcionário só com a palavra funcionário/usuário ou com
+        // funcionário citado pontuando mais que o cliente.
+        var papelFuncionario = (Contem(q, "funcionario", "usuario")
+                && usuariosCitados.Count > 0)
+            || (querLocacoesDoFuncionario && usuariosCitados.Count > 0
+                && pontosUsuario > pontosCliente);
         var papelCliente = Contem(q, "cliente") && clientesCitados.Count > 0
             && !papelFuncionario;
         if (papelFuncionario || (pontosUsuario > pontosCliente && usuariosCitados.Count > 0))
@@ -501,7 +544,8 @@ public class ContextoSglService
         // para a tela da entidade (quem edita/exclui é o usuário, com
         // confirmação e senha na própria tela).
         if (verboAcao is not null && verboAcao.Value.Item1 is "editar" or "excluir"
-            && Contem(q, "cliente", "funcionario", "usuario", "veiculo", "carro")
+            && Contem(q, "cliente", "funcionario", "usuario", "veiculo", "carro",
+                "diaria", "preco", "valor", "consumo", "placa", "categoria")
             && !Contem(q, "locacao", "locacoes"))
         {
             var (tela, url) = Contem(q, "funcionario", "usuario")
@@ -941,6 +985,52 @@ public class ContextoSglService
                 RespostaDireta: textoDev);
         }
 
+        // Contagem agrupada por marca ("quantos veículos existem
+        // por marca?", "de cada marca"): resposta direta agrupada.
+        if (Contem(q, "por marca", "cada marca", "de cada marca")
+            && Contem(q, "quantos", "quantidade", "total", "existem", "cada"))
+        {
+            var porMarca = veiculos
+                .GroupBy(v => Normalizar(v.Marca))
+                .Select(g => new
+                {
+                    Marca = CapitalizarAtributo(g.First().Marca),
+                    Total = g.Count(),
+                    Disp = g.Count(v => v.Status == StatusVeiculo.Disponivel)
+                })
+                .OrderByDescending(x => x.Total).ThenBy(x => x.Marca)
+                .ToList();
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Frota por marca ({veiculos.Count})" },
+                new List<AcaoChat>(),
+                RespostaDireta:
+                    $"A frota tem {Plural(veiculos.Count, "veículo", "veículos")} " +
+                    $"de {Plural(porMarca.Count, "marca", "marcas")}:\n" +
+                    string.Join("\n", porMarca.Select(x =>
+                        $"- {x.Marca}: {Plural(x.Total, "veículo", "veículos")}, " +
+                        $"{Plural(x.Disp, "disponível", "disponíveis")}.")));
+        }
+
+        // Detalhe de veículo ambíguo (mais de um com o mesmo modelo):
+        // desambigua por placa em vez de escolher um sem perguntar.
+        if (veiculosCitados.Count > 1
+            && Contem(q, "detalhe", "detalhes", "informacao", "informacoes",
+                "ficha", "sobre o", "sobre a")
+            && !Contem(q, "quais", "lista", "todos"))
+        {
+            var linhasAmb = veiculosCitados.Take(10).Select(v =>
+                $"- {CapitalizarAtributo(v.Marca)} {CapitalizarAtributo(v.Modelo)} " +
+                $"{v.Ano} placa {v.Placa.ToUpperInvariant()} " +
+                $"({RotuloCategoria(v.Categoria)}, {RotuloStatus(v.Status)}).");
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Veículos citados ({veiculosCitados.Count})" },
+                new List<AcaoChat>(),
+                RespostaDireta:
+                    $"Encontrei {Plural(veiculosCitados.Count, "veículo", "veículos")} " +
+                    "com esse nome:\n" + string.Join("\n", linhasAmb) +
+                    "\nQual deles você quer? Responda com a placa.");
+        }
+
         if (querResumo)
         {
             var totalClientes = nomesClientes.Count;
@@ -1037,6 +1127,9 @@ public class ContextoSglService
                 .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
                 .Where(v => categoriaCitada == null
                     || NormalizarCategoriaVeiculo(v.Categoria) == categoriaCitada)
+                .Where(v => !suvGenerico || NormalizarCategoriaVeiculo(v.Categoria)
+                    is CategoriaVeiculo.SuvCompacto or CategoriaVeiculo.SuvGrande
+                    or CategoriaVeiculo.SuvCompacto4x4 or CategoriaVeiculo.SuvGrande4x4)
                 .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
                 .ToList();
             var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas)
@@ -1044,7 +1137,7 @@ public class ContextoSglService
                     ? Enumerable.Empty<string>()
                     : new[] { RotuloMotorizacao(motorizacaoCitada.Value) })
                 .Concat(categoriaCitada == null
-                    ? Enumerable.Empty<string>()
+                    ? (suvGenerico ? new[] { "SUV" } : Enumerable.Empty<string>())
                     : new[] { RotuloCategoria(categoriaCitada.Value) })
                 .Concat(cambioCitado == null
                     ? Enumerable.Empty<string>()
@@ -1066,6 +1159,9 @@ public class ContextoSglService
                 .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
                 .Where(v => categoriaCitada == null
                     || NormalizarCategoriaVeiculo(v.Categoria) == categoriaCitada)
+                .Where(v => !suvGenerico || NormalizarCategoriaVeiculo(v.Categoria)
+                    is CategoriaVeiculo.SuvCompacto or CategoriaVeiculo.SuvGrande
+                    or CategoriaVeiculo.SuvCompacto4x4 or CategoriaVeiculo.SuvGrande4x4)
                 .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
                 .Count();
             // Reserva futura não conta como alugado: o cabeçalho separa
@@ -1734,7 +1830,10 @@ public class ContextoSglService
             "cargo", "trabalha", "funcionaria", "funcionarias",
             "passada", "passado", "ganhou", "ontem",
         "cambio", "manual", "automatico", "esportivo", "esportivos",
-        "picape", "minivan", "hatch", "seda", "pessoas", "recomende"
+        "picape", "minivan", "hatch", "seda", "pessoas", "recomende",
+        "fez", "longa", "longo", "viagem", "viajar", "carga", "cidade",
+        "transportar", "indica", "indique", "sugira", "sugere", "marca",
+        "marcas", "existem", "existe", "cada", "por"
     };
 
     // Quebra o texto em palavras sem pontuação: "beatriz?" vira "beatriz".

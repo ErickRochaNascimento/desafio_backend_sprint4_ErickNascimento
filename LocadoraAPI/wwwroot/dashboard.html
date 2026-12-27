@@ -393,8 +393,11 @@
                     : (data.aproximado
                         ? '<div class="alert alert-warning py-2">Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos.</div>'
                         : '');
+                const ordem = (data.veiculos || []).length > 1
+                    ? '<div class="small text-muted mb-2">Ordem dos cards: quem atende a todos os critérios vem primeiro; dentro de cada grupo, a maior nota primeiro.</div>'
+                    : '';
                 resultado.innerHTML =
-                    `${aviso}${cards}` +
+                    `${aviso}${ordem}${cards}` +
                     `<small class="text-muted">A locação só é criada com a sua confirmação.</small>`;
             } catch (e) {
                 resultado.innerHTML = '<span class="text-danger">Recomendação indisponível no momento.</span>';

@@ -197,6 +197,11 @@
                 combinaBusca(termo, [
                     v.id, v.placa, v.marca, v.modelo, v.ano, v.cor,
                     v.categoria, capitalizar(v.categoria ?? ''),
+                    ({ Subcompacto:'Hatch Subcompacto', Compacto:'Hatch Compacto', Medio:'Sedã Médio', Grande:'Sedã Grande', ExtraGrande:'Sedã Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Hatch Compacto', Intermediario:'Sedã Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto' })[v.categoria] ?? '',
+                    /^Suv|^SUV/.test(v.categoria ?? '') ? 'SUV' : '',
+                    /^(Subcompacto|Compacto|Economico)$/.test(v.categoria ?? '') ? 'Hatch' : '',
+                    /^(Medio|Grande|ExtraGrande|Intermediario)$/.test(v.categoria ?? '') ? 'Sedã' : '',
+                    /^Picape/.test(v.categoria ?? '') ? 'Picape' : '',
                     v.lugares, v.cambio, capitalizar(v.cambio ?? ''),
                     v.motorizacao, rotuloMotorizacao[v.motorizacao] ?? '',
                     numeroBuscavel(v.valorDiaria), numeroBuscavel(v.consumoKmLitro),
