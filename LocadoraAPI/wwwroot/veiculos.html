@@ -95,11 +95,11 @@
                         <div class="col-6">
                             <label class="form-label">Categoria</label>
                             <select id="categoria" class="form-select">
-                                <option value="Subcompacto">Subcompacto</option>
-                                <option value="Compacto">Compacto</option>
-                                <option value="Medio">Médio</option>
-                                <option value="Grande">Grande</option>
-                                <option value="ExtraGrande">Extra Grande</option>
+                                <option value="Subcompacto">Hatch Subcompacto</option>
+                                <option value="Compacto">Hatch Compacto</option>
+                                <option value="Medio">Sedã Médio</option>
+                                <option value="Grande">Sedã Grande</option>
+                                <option value="ExtraGrande">Sedã Extra Grande</option>
                                 <option value="SuvCompacto">SUV Compacto</option>
                                 <option value="SuvGrande">SUV Grande</option>
                                 <option value="SuvCompacto4x4">SUV Compacto 4x4</option>
@@ -235,7 +235,7 @@
                             <td>${escaparTexto(capitalizar(v.marca))}</td>
                             <td>${v.ano}</td>
                             <td>${escaparTexto(capitalizar(v.cor))}</td>
-                            <td>${escaparTexto(({ Subcompacto:'Subcompacto', Compacto:'Compacto', Medio:'Médio', Grande:'Grande', ExtraGrande:'Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Compacto', Intermediario:'Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto' })[v.categoria] ?? capitalizar(v.categoria ?? 'Compacto'))}</td>
+                            <td>${escaparTexto(({ Subcompacto:'Hatch Subcompacto', Compacto:'Hatch Compacto', Medio:'Sedã Médio', Grande:'Sedã Grande', ExtraGrande:'Sedã Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Hatch Compacto', Intermediario:'Sedã Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto' })[v.categoria] ?? capitalizar(v.categoria ?? 'Compacto'))}</td>
                             <td>${v.lugares ?? 5}</td>
                             <td>${escaparTexto(v.cambio === 'Automatico' ? 'Automático' : 'Manual')}</td>
                             <td>${escaparTexto(rotuloMotorizacao[v.motorizacao] ?? 'Combustão')}</td>

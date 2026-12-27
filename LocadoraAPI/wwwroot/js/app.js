@@ -495,7 +495,7 @@ async function excluirComSenha(url, mensagem) {
           converter: v => v.trim().toUpperCase().replace('-', '') },
         { chave: 'cor', rotulo: 'Cor', pergunta: 'Qual é a cor?', validar: v => v.trim().length > 0, converter: capitalizarTexto },
         { chave: 'categoria', rotulo: 'Categoria',
-          pergunta: 'Qual é a categoria? Subcompacto, Compacto, Médio, Grande, Extra Grande, SUV Compacto, SUV Grande, SUV Compacto 4x4, SUV Grande 4x4, Fora de Estrada, Minivan, Esportivo, Picape Compacta ou Picape',
+          pergunta: 'Qual é a categoria? Hatch Subcompacto, Hatch Compacto, Sedã Médio, Sedã Grande, Sedã Extra Grande, SUV Compacto, SUV Grande, SUV Compacto 4x4, SUV Grande 4x4, Fora de Estrada, Minivan, Esportivo, Picape Compacta ou Picape',
           validar: v => converterCategoria(v) !== undefined,
           converter: converterCategoria },
         { chave: 'lugares', rotulo: 'Lugares', pergunta: 'Quantos lugares? (ex.: 5)',
@@ -534,7 +534,7 @@ async function excluirComSenha(url, mensagem) {
     // antigos são aceitos só como apelido de leitura.
     function converterCategoria(texto) {
         const chave = normalizarBusca(texto).replace(/\s+/g, ' ');
-        return ({ 'subcompacto': 'Subcompacto', 'compacto': 'Compacto',
+        return ({ 'hatch subcompacto': 'Subcompacto', 'hatch compacto': 'Compacto', 'seda medio': 'Medio', 'seda grande': 'Grande', 'seda extra grande': 'ExtraGrande', 'subcompacto': 'Subcompacto', 'compacto': 'Compacto',
             'medio': 'Medio', 'grande': 'Grande', 'extra grande': 'ExtraGrande',
             'suv compacto': 'SuvCompacto', 'suv grande': 'SuvGrande',
             'suv medio': 'SuvGrande', 'suv': 'SuvCompacto',
@@ -549,13 +549,13 @@ async function excluirComSenha(url, mensagem) {
             'intermediario': 'Medio', 'utilitario': 'PicapeCompacta'
         })[chave];
     }
-    const ROTULOS_EXIBICAO = { Subcompacto: 'Subcompacto', Compacto: 'Compacto',
-        Medio: 'Médio', Grande: 'Grande', ExtraGrande: 'Extra Grande',
+    const ROTULOS_EXIBICAO = { Subcompacto: 'Hatch Subcompacto', Compacto: 'Hatch Compacto',
+        Medio: 'Sedã Médio', Grande: 'Sedã Grande', ExtraGrande: 'Sedã Extra Grande',
         SuvCompacto: 'SUV Compacto', SuvGrande: 'SUV Grande',
         SuvCompacto4x4: 'SUV Compacto 4x4', SuvGrande4x4: 'SUV Grande 4x4',
         ForaDeEstrada: 'Fora de Estrada', Minivan: 'Minivan',
         Esportivo: 'Esportivo', PicapeCompacta: 'Picape Compacta',
-        Picape: 'Picape', Economico: 'Compacto', Intermediario: 'Médio',
+        Picape: 'Picape', Economico: 'Hatch Compacto', Intermediario: 'Sedã Médio',
         Utilitario: 'Picape Compacta', SUV: 'SUV Compacto',
         Automatico: 'Automático', Hibrido: 'Híbrido',
         Eletrico: 'Elétrico', Combustao: 'Combustão' };
@@ -628,7 +628,7 @@ async function excluirComSenha(url, mensagem) {
         };
         pegar(/[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/, 'placa');
         pegar(/\b(19\d{2}|20[0-3]\d)\b/, 'ano');
-        pegar(/\b(utilit[aá]rio esportivo (?:compacto|grande)(?: 4x4)?|suv (?:compacto|grande|m[eé]dio)(?: 4x4)?|fora de estrada(?: grande)?|extra grande|picape compacta|subcompacto|compacto|m[eé]dio|grande|minivan|esportivo|picape|suv|econ[oô]mico|intermedi[aá]rio|utilit[aá]rio)\b/i, 'categoria');
+        pegar(/\b(utilit[aá]rio esportivo (?:compacto|grande)(?: 4x4)?|suv (?:compacto|grande|m[eé]dio)(?: 4x4)?|fora de estrada(?: grande)?|sed[aã] (?:extra grande|m[eé]dio|grande)|hatch (?:subcompacto|compacto)|extra grande|picape compacta|subcompacto|compacto|m[eé]dio|grande|minivan|esportivo|picape|suv|econ[oô]mico|intermedi[aá]rio|utilit[aá]rio)\b/i, 'categoria');
         // Cor pelo nome, antes de sobrar texto: "Preto" não pode ser
         // ignorado nem virar o preço.
         pegar(/\b(preto|branco|prata|cinza|vermelho|azul|verde|amarelo|laranja|marrom|bege|dourado|vinho|roxo|rosa)\b/i, 'cor');
@@ -956,6 +956,19 @@ async function excluirComSenha(url, mensagem) {
 
         if (cadastro) { await responderCadastro(texto); return; }
         if (ehCadastro) {
+            // Dados já na primeira mensagem (placa e ano, ou vários
+            // campos separados): aproveita e vai ao resumo ou pergunta
+            // só o que falta, sem descartar pedindo o modo.
+            const temDados = /[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}/.test(texto)
+                && /(19\d{2}|20[0-3]\d)/.test(texto);
+            if (temDados) {
+                cadastro = { modo: 'mensagem', passo: 0, dados: {}, editando: null,
+                             aguardandoConfirmacao: false, aguardandoMensagem: true,
+                             faltantes: [] };
+                await processarMensagemUnica(texto
+                    .replace(/^(cadastr\w*|adicion\w*|inclu\w*|registr\w*|novo|nova)\s+(um\s+|uma\s+)?(ve[ií]culo|carro)\s*[:,-]?\s*/i, ''));
+                return;
+            }
             iniciarCadastro();
             return;
         }

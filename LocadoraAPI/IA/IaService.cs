@@ -306,21 +306,24 @@ public class IaService : IIaService
                   "mostrando os mais próximos."
                 : "Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos " +
                   $"(não atendem: {string.Join(", ", criteriosFaltantes)}).";
-            // Ordem compreensível: quem atende vem antes mesmo com
-            // nota menor que quem não atende.
-            var maiorNotaAtende = recomendados
-                .Where(v => v.CriteriosNaoAtendidos.Count == 0)
-                .Select(v => (int?)v.Pontuacao).Max();
-            var maiorNotaNaoAtende = recomendados
-                .Where(v => v.CriteriosNaoAtendidos.Count > 0)
-                .Select(v => (int?)v.Pontuacao).Max();
-            if (maiorNotaAtende is not null && maiorNotaNaoAtende is not null
-                && maiorNotaAtende < maiorNotaNaoAtende)
-                aviso += " A ordem prioriza quem atende a todos os critérios: " +
-                         "por isso um veículo que atende aparece antes de outro " +
-                         "com nota maior que não atende a tudo. Dentro de cada " +
-                         "grupo, a ordem é pela nota.";
         }
+        // Ordem compreensível: quem atende a todos os critérios vem
+        // antes de quem não atende, mesmo com nota menor; dentro de
+        // cada grupo, a ordem é pela nota. Quando isso inverte a
+        // nota na tela, o aviso explica, mesmo havendo quem atenda.
+        var maiorNotaAtende = recomendados
+            .Where(v => v.CriteriosNaoAtendidos.Count == 0)
+            .Select(v => (int?)v.Pontuacao).Max();
+        var maiorNotaNaoAtende = recomendados
+            .Where(v => v.CriteriosNaoAtendidos.Count > 0)
+            .Select(v => (int?)v.Pontuacao).Max();
+        if (maiorNotaAtende is not null && maiorNotaNaoAtende is not null
+            && maiorNotaAtende < maiorNotaNaoAtende)
+            aviso = (aviso is null ? string.Empty : aviso + " ") +
+                     "A ordem prioriza quem atende a todos os critérios: " +
+                     "por isso um veículo que atende aparece antes de outro " +
+                     "com nota maior que não atende a tudo. Dentro de cada " +
+                     "grupo, a ordem é pela nota.";
 
         // Sem texto de justificativa depois dos cards (decisão do
         // autor em 26/12/2026): aviso, dados e selos já dizem tudo,

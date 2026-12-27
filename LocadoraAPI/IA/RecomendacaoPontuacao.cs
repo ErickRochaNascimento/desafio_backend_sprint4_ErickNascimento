@@ -200,11 +200,11 @@ public static class RecomendacaoPontuacao
     public static string RotuloCategoria(string? categoria)
         => categoria switch
         {
-            "Subcompacto" => "Subcompacto",
-            "Compacto" => "Compacto",
-            "Medio" => "Médio",
-            "Grande" => "Grande",
-            "ExtraGrande" => "Extra Grande",
+            "Subcompacto" => "Hatch Subcompacto",
+            "Compacto" => "Hatch Compacto",
+            "Medio" => "Sedã Médio",
+            "Grande" => "Sedã Grande",
+            "ExtraGrande" => "Sedã Extra Grande",
             "SuvCompacto" => "SUV Compacto",
             "SuvGrande" => "SUV Grande",
             "SuvCompacto4x4" => "SUV Compacto 4x4",
@@ -214,8 +214,8 @@ public static class RecomendacaoPontuacao
             "Esportivo" => "Esportivo",
             "PicapeCompacta" => "Picape Compacta",
             "Picape" => "Picape",
-            "Economico" => "Compacto",
-            "Intermediario" => "Médio",
+            "Economico" => "Hatch Compacto",
+            "Intermediario" => "Sedã Médio",
             "Utilitario" => "Picape Compacta",
             _ => "SUV Compacto"
         };

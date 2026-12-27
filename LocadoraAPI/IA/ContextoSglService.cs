@@ -154,7 +154,14 @@ public class ContextoSglService
                 "qual devo", "qual comprar", "recomenda", "recomendacao",
                 "mais economico", "bom carro", "carro bom")
             && !Contem(q, "mais barato", "menor diaria", "menor preco", "mais em conta",
-                "mais caro", "maior diaria", "maior preco"))
+                "mais caro", "maior diaria", "maior preco")
+            // Recomendação com critérios na frase ("recomende um SUV
+            // grande 4x4 para 7 pessoas até R$ 600") é respondida com
+            // os veículos que combinam, não com a explicação genérica.
+            && !(Contem(q, "recomenda", "recomendacao")
+                 && (CategoriaCitada(q) is not null
+                     || System.Text.RegularExpressions.Regex.IsMatch(q,
+                         @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d"))))
         {
             var textoQualidade =
                 "Para avaliar qualidade e custo-benefício, use a Recomendação de veículo " +
@@ -259,6 +266,25 @@ public class ContextoSglService
             .Where(marca => q.Contains(Normalizar(marca)))
             .Select(CapitalizarAtributo)
             .ToList();
+        // Marca com erro de digitação ("chevrollet"): aproxima pela
+        // distância de edição de até 2 letras por palavra da marca.
+        if (marcasCitadas.Count == 0)
+            marcasCitadas = veiculos.Select(v => v.Marca)
+                .GroupBy(marca => Normalizar(marca))
+                .Select(g => g.First())
+                .Where(marca => Tokenizar(Normalizar(marca)).Any(parte =>
+                    parte.Length >= 4 && Tokenizar(q).Any(tok =>
+                        tok.Length >= 4 && DistanciaEdicao(tok, parte) <= 2)))
+                .Select(CapitalizarAtributo)
+                .ToList();
+        // Categoria citada ("categoria Esportivo", "SUV Grande 4x4")
+        // e câmbio citado ("câmbio manual") filtram a lista igual a
+        // cor, marca e motorização.
+        var categoriaCitada = CategoriaCitada(q);
+        TipoCambio? cambioCitado =
+            Tokenizar(q).Any(tok => tok.StartsWith("manual")) ? TipoCambio.Manual
+            : Tokenizar(q).Any(tok => tok.StartsWith("automatic")) ? TipoCambio.Automatico
+            : null;
         var coresCitadasNorm = coresCitadas.Select(Normalizar).ToHashSet();
         var marcasCitadasNorm = marcasCitadas.Select(Normalizar).ToHashSet();
         // Tipo de motorização citado (ex.: "quais veículos elétricos
@@ -270,12 +296,62 @@ public class ContextoSglService
             : tokensPergunta.Any(t => t.StartsWith("combust")) ? TipoMotorizacao.Combustao
             : null;
         var querCorOuMarca = (coresCitadas.Count > 0 || marcasCitadas.Count > 0
-                || motorizacaoCitada != null)
-            && Contem(q, "veiculo", "carro", "frota", "tenho", "quais", "algum", "alguma", "tem");
+                || motorizacaoCitada != null || categoriaCitada != null
+                || cambioCitado != null)
+            && Contem(q, "veiculo", "carro", "frota", "tenho", "quais", "algum", "alguma", "tem", "categoria", "cambio");
         // "Quais carros brancos tem?" é lista por cor (inclui alugados),
         // não lista de disponíveis: sem as duas seções duplicadas.
         if (querCorOuMarca && !Contem(q, "disponiv", "livre"))
             querDisponiveis = false;
+
+        // Recomendação pedida em frase, com critérios: responde com
+        // os disponíveis que combinam (categoria, lugares, orçamento,
+        // câmbio, motorização), sem listar a frota inteira, e aponta
+        // a Recomendação da tela inicial para a nota completa.
+        if (Contem(q, "recomenda", "recomendacao")
+            && (categoriaCitada != null
+                || System.Text.RegularExpressions.Regex.IsMatch(q,
+                    @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d")))
+        {
+            var mLugares = System.Text.RegularExpressions.Regex.Match(q,
+                @"(\d+)\s*(?:pessoas|lugares)");
+            var lugaresPedidos = mLugares.Success ? int.Parse(mLugares.Groups[1].Value) : 0;
+            var mOrcamento = System.Text.RegularExpressions.Regex.Match(q,
+                @"ate\s*(?:r\$\s*)?(\d+(?:[.,]\d+)?)");
+            var orcamentoPedido = mOrcamento.Success
+                ? decimal.Parse(mOrcamento.Groups[1].Value.Replace(".", ","),
+                    System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))
+                : 0m;
+            var combinam = disponiveis
+                .Where(v => categoriaCitada == null
+                    || NormalizarCategoriaVeiculo(v.Categoria) == categoriaCitada)
+                .Where(v => lugaresPedidos == 0 || v.Lugares >= lugaresPedidos)
+                .Where(v => orcamentoPedido <= 0 || v.ValorDiaria <= orcamentoPedido)
+                .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
+                .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
+                .OrderBy(v => v.ValorDiaria)
+                .Take(3)
+                .ToList();
+            var criteriosTexto = string.Join(", ", new[]
+            {
+                categoriaCitada == null ? null : RotuloCategoria(categoriaCitada.Value),
+                lugaresPedidos > 0 ? Plural(lugaresPedidos, "lugar", "lugares") : null,
+                orcamentoPedido > 0
+                    ? $"até {RecomendacaoPontuacao.Moeda(orcamentoPedido)}/dia" : null,
+                cambioCitado == null ? null : $"câmbio {RotuloCambio(cambioCitado.Value)}",
+                motorizacaoCitada == null ? null : RotuloMotorizacao(motorizacaoCitada.Value)
+            }.Where(x => x is not null));
+            var textoRec = combinam.Count == 0
+                ? $"Não há veículo disponível combinando com {criteriosTexto} no momento. " +
+                  "Na Recomendação da tela inicial você ajusta período e preferências e vê os mais próximos, com nota de 0 a 100."
+                : $"Combinando com {criteriosTexto}, os disponíveis de menor diária são:\n" +
+                  string.Join("\n", combinam.Select(v => LinhaVeiculo(v))) +
+                  "\nPara a nota de 0 a 100 no período da locação, use a Recomendação de veículo na tela inicial.";
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Veículos disponíveis ({combinam.Count})" },
+                new List<AcaoChat> { new("Ir para a Recomendação", "/dashboard.html#recomendacao") },
+                RespostaDireta: textoRec);
+        }
 
         // Pessoa citada na pergunta: aceita só o primeiro nome ou um trecho
         // do nome (ex.: "Quem é beatriz?" encontra Beatriz Santos Lima).
@@ -489,6 +565,24 @@ public class ContextoSglService
                 RespostaDireta: textoDesambiguacao);
         }
 
+        // "Quais locações <cliente> fez?": lista as locações dela,
+        // não só o perfil.
+        if (clientesCitados.Count == 1 && Contem(q, "locacao", "locacoes")
+            && !Contem(q, "quem", "total", "gastou", "pagou", "quanto"))
+        {
+            var nomeLocs = clientesCitados[0].Nome;
+            var locsCliente = todasLocacoes
+                .Where(l => Normalizar(l.NomeCliente) == Normalizar(nomeLocs))
+                .ToList();
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Locações de {CapitalizarAtributo(nomeLocs)} ({locsCliente.Count})" },
+                new List<AcaoChat>(),
+                RespostaDireta: locsCliente.Count == 0
+                    ? $"{CapitalizarAtributo(nomeLocs)} ainda não tem locações registradas."
+                    : $"{CapitalizarAtributo(nomeLocs)} fez {Plural(locsCliente.Count, "locação", "locações")}:\n" +
+                      string.Join("\n", locsCliente.Take(20).Select(l => LinhaLocacao(l))));
+        }
+
         // Ficha de pessoa ("quem é X?", seleção por botão ou por resposta
         // curta): resposta direta e completa montada pelo código, no mesmo
         // padrão nos dois caminhos — nunca ficha curta truncada do modelo.
@@ -686,6 +780,39 @@ public class ContextoSglService
         if (querDevolucoes && !clienteCitado && usuariosCitados.Count == 0)
         {
             var querVencidas = Contem(q, "vencid", "atras");
+            // Data específica pedida ("vencem em 30/12/2026?") manda
+            // na janela, não o dia de hoje.
+            var mData = System.Text.RegularExpressions.Regex.Match(pergunta,
+                @"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?");
+            DateTime? dataPedida = null;
+            if (mData.Success
+                && int.TryParse(mData.Groups[1].Value, out var diaPed)
+                && int.TryParse(mData.Groups[2].Value, out var mesPed))
+            {
+                var anoPed = mData.Groups[3].Success
+                    ? int.Parse(mData.Groups[3].Value) : hoje.Year;
+                try { dataPedida = new DateTime(anoPed, mesPed, diaPed); }
+                catch { dataPedida = null; }
+            }
+            if (dataPedida is not null)
+            {
+                var listaData = locacoesAtivas
+                    .Where(l => l.DataDevolucaoPrevista.Date == dataPedida.Value.Date)
+                    .OrderBy(l => l.DataDevolucaoPrevista).ToList();
+                return new ContextoRecuperado(string.Empty,
+                    new List<string>
+                    {
+                        listaData.Count == 1 ? $"Locação #{listaData[0].Id}"
+                            : $"Devoluções de {dataPedida:dd/MM/yyyy} ({listaData.Count})"
+                    },
+                    new List<AcaoChat>(),
+                    RespostaDireta: listaData.Count == 0
+                        ? $"Nenhuma devolução em {dataPedida:dd/MM/yyyy}."
+                        : $"{Plural(listaData.Count, "devolução prevista", "devoluções previstas")} " +
+                          $"em {dataPedida:dd/MM/yyyy}:\n" +
+                          string.Join("\n", listaData.Take(20)
+                              .Select(l => LinhaLocacao(l, comHora: true))));
+            }
             var querAmanha = Contem(q, "amanha");
             var querSemana = Contem(q, "semana");
             var querHoje = Contem(q, "hoje") && !querAmanha && !querSemana;
@@ -784,22 +911,33 @@ public class ContextoSglService
                     && l.DataDevolucaoPrevista > inicio))
                 .Where(v => v.ValorDiaria > 0)
                 .ToList();
-            var escolhido = querMaisBarato
-                ? livres.OrderBy(v => v.ValorDiaria).FirstOrDefault()
-                : livres.OrderByDescending(v => v.ValorDiaria).FirstOrDefault();
-            if (escolhido != null)
+            var extremo = livres.Count == 0 ? (decimal?)null
+                : querMaisBarato ? livres.Min(v => v.ValorDiaria)
+                : livres.Max(v => v.ValorDiaria);
+            // Empate no valor extremo: cita todos os empatados.
+            var escolhidos = extremo is null ? new List<Veiculo>()
+                : livres.Where(v => v.ValorDiaria == extremo.Value)
+                    .OrderBy(v => v.Marca).ThenBy(v => v.Modelo).ToList();
+            if (escolhidos.Count > 0)
             {
                 var quando = Contem(q, "amanha")
                     ? $"para amanhã ({amanha:dd/MM/yyyy})" : $"para hoje ({hoje:dd/MM/yyyy})";
-                sb.AppendLine($"O veículo {(querMaisBarato ? "mais barato" : "mais caro")} " +
-                              $"disponível {quando} é:");
-                sb.AppendLine(LinhaVeiculo(escolhido));
-                sb.AppendLine("Responda de forma direta, trazendo apenas este veículo, " +
-                              "com marca, modelo, placa, diária e a data considerada, " +
-                              "sem listar os demais disponíveis.");
-                fontes.Add($"Veículo {escolhido.Placa.ToUpperInvariant()}");
-                acoes.Add(new AcaoChat("Usar este veículo",
-                    $"/locacoes.html?veiculoId={escolhido.Id}"));
+                var cabecalhoExtremo = escolhidos.Count == 1
+                    ? $"O veículo {(querMaisBarato ? "mais barato" : "mais caro")} disponível {quando} é:"
+                    : $"Há {Plural(escolhidos.Count, "veículo empatado", "veículos empatados")} " +
+                      $"como {(querMaisBarato ? "mais barato" : "mais caro")} disponível {quando}, " +
+                      $"a {RecomendacaoPontuacao.Moeda(extremo!.Value)}/dia:";
+                return new ContextoRecuperado(string.Empty,
+                    new List<string>
+                    {
+                        escolhidos.Count == 1
+                            ? $"Veículo {escolhidos[0].Placa.ToUpperInvariant()}"
+                            : $"Veículos {(querMaisBarato ? "mais baratos" : "mais caros")} ({escolhidos.Count})"
+                    },
+                    new List<AcaoChat>(),
+                    RespostaDireta: cabecalhoExtremo + "\n" +
+                        string.Join("\n", escolhidos.Select(v =>
+                            LinhaListaVeiculos(v, escolhidos.Count))));
             }
             else
             {
@@ -816,11 +954,20 @@ public class ContextoSglService
                 .Where(v => coresCitadasNorm.Count == 0 || coresCitadasNorm.Contains(Normalizar(v.Cor)))
                 .Where(v => marcasCitadasNorm.Count == 0 || marcasCitadasNorm.Contains(Normalizar(v.Marca)))
                 .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
+                .Where(v => categoriaCitada == null
+                    || NormalizarCategoriaVeiculo(v.Categoria) == categoriaCitada)
+                .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
                 .ToList();
             var rotulo = string.Join(" e ", coresCitadas.Concat(marcasCitadas)
                 .Concat(motorizacaoCitada == null
                     ? Enumerable.Empty<string>()
-                    : new[] { RotuloMotorizacao(motorizacaoCitada.Value) }));
+                    : new[] { RotuloMotorizacao(motorizacaoCitada.Value) })
+                .Concat(categoriaCitada == null
+                    ? Enumerable.Empty<string>()
+                    : new[] { RotuloCategoria(categoriaCitada.Value) })
+                .Concat(cambioCitado == null
+                    ? Enumerable.Empty<string>()
+                    : new[] { $"câmbio {RotuloCambio(cambioCitado.Value)}" }));
             // Escopo pela intenção: pergunta de veículo filtrada por
             // marca/cor/motorização/status responde só com a lista
             // filtrada (resposta direta, sem passar pelo modelo), para
@@ -854,7 +1001,7 @@ public class ContextoSglService
                               $"{TrechoReservados(reservadosFiltrados)}:")
                     : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo}, " +
                       $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
-            var linhasFiltrados = filtrados.Take(30)
+            var linhasFiltrados = filtrados
                 .Select(v => LinhaListaVeiculos(v, filtrados.Count, todasLocacoes, hoje));
             return new ContextoRecuperado(string.Empty,
                 new List<string> { $"Veículos {rotulo} ({filtrados.Count})" },
@@ -868,7 +1015,7 @@ public class ContextoSglService
         {
             sb.AppendLine($"Cabecalho da resposta: Encontrei {Plural(veiculos.Count, "veículo", "veículos")} na frota, " +
                           $"{Plural(disponiveis.Count, "disponível", "disponíveis")}:");
-            foreach (var v in veiculos.Take(30))
+            foreach (var v in veiculos)
                 sb.AppendLine(LinhaListaVeiculos(v, veiculos.Count, todasLocacoes, hoje));
             fontes.Add($"Frota completa ({veiculos.Count})");
         }
@@ -880,7 +1027,7 @@ public class ContextoSglService
                 : $"Cabecalho da resposta: Tem {Plural(disponiveis.Count, "veículo disponível", "veículos disponíveis")}, segue:");
             if (disponiveis.Count == 0)
                 fontes.Add("Resumo da frota");
-            foreach (var v in disponiveis.Take(20))
+            foreach (var v in disponiveis)
                 sb.AppendLine(LinhaListaVeiculos(v, disponiveis.Count));
             if (disponiveis.Count > 0)
                 fontes.Add($"Veículos disponíveis ({disponiveis.Count})");
@@ -891,7 +1038,7 @@ public class ContextoSglService
             // Mesmo escopo da lista filtrada: só os veículos alugados,
             // cada um com a locação atual ou a reserva futura, sem a
             // lista geral de locações em andamento.
-            var linhasAlugados = alugados.Take(20)
+            var linhasAlugados = alugados
                 .Select(v => LinhaListaVeiculos(v, alugados.Count, todasLocacoes, hoje));
             var reservadosAlugados = alugados
                 .Where(v => EhReservaFutura(v, todasLocacoes, hoje)).ToList();
@@ -929,7 +1076,7 @@ public class ContextoSglService
                 : $"Cabecalho da resposta: Encontrei {Plural(manutencao.Count, "veículo", "veículos")} em manutenção:");
             if (manutencao.Count == 0)
                 fontes.Add("Resumo da frota");
-            foreach (var v in manutencao.Take(20))
+            foreach (var v in manutencao)
                 sb.AppendLine(LinhaListaVeiculos(v, manutencao.Count));
             if (manutencao.Count == 1)
                 fontes.Add($"Veículo {manutencao[0].Placa.ToUpperInvariant()}");
@@ -1367,11 +1514,11 @@ public class ContextoSglService
     private static string RotuloCategoria(CategoriaVeiculo categoria)
         => categoria switch
         {
-            CategoriaVeiculo.Subcompacto => "Subcompacto",
-            CategoriaVeiculo.Compacto => "Compacto",
-            CategoriaVeiculo.Medio => "Médio",
-            CategoriaVeiculo.Grande => "Grande",
-            CategoriaVeiculo.ExtraGrande => "Extra Grande",
+            CategoriaVeiculo.Subcompacto => "Hatch Subcompacto",
+            CategoriaVeiculo.Compacto => "Hatch Compacto",
+            CategoriaVeiculo.Medio => "Sedã Médio",
+            CategoriaVeiculo.Grande => "Sedã Grande",
+            CategoriaVeiculo.ExtraGrande => "Sedã Extra Grande",
             CategoriaVeiculo.SuvCompacto => "SUV Compacto",
             CategoriaVeiculo.SuvGrande => "SUV Grande",
             CategoriaVeiculo.SuvCompacto4x4 => "SUV Compacto 4x4",
@@ -1381,8 +1528,8 @@ public class ContextoSglService
             CategoriaVeiculo.Esportivo => "Esportivo",
             CategoriaVeiculo.PicapeCompacta => "Picape Compacta",
             CategoriaVeiculo.Picape => "Picape",
-            CategoriaVeiculo.Economico => "Compacto",
-            CategoriaVeiculo.Intermediario => "Médio",
+            CategoriaVeiculo.Economico => "Hatch Compacto",
+            CategoriaVeiculo.Intermediario => "Sedã Médio",
             CategoriaVeiculo.Utilitario => "Picape Compacta",
             _ => "SUV Compacto"
         };
@@ -1472,7 +1619,9 @@ public class ContextoSglService
         "menu", "maior", "menor", "valor", "semana", "mes", "ano",
         "quantas", "quanto", "gastou", "faturou", "receita", "soma",
         "media", "primeira", "ultima", "recente", "antiga", "reserva",
-        "aluguel", "pegou", "alugou", "ficou", "saiu"
+        "aluguel", "pegou", "alugou", "ficou", "saiu", "categoria",
+        "cambio", "manual", "automatico", "esportivo", "esportivos",
+        "picape", "minivan", "hatch", "seda", "pessoas", "recomende"
     };
 
     // Quebra o texto em palavras sem pontuação: "beatriz?" vira "beatriz".
@@ -1497,6 +1646,64 @@ public class ContextoSglService
 
     private static bool Contem(string texto, params string[] termos)
         => termos.Any(t => texto.Contains(t));
+
+    // Categoria citada na pergunta, da frase mais longa para a mais
+    // curta, para "suv grande 4x4" não cair em "suv grande".
+    private static CategoriaVeiculo? CategoriaCitada(string q)
+    {
+        var frases = new (string Frase, CategoriaVeiculo Categoria)[]
+        {
+            ("suv compacto 4x4", CategoriaVeiculo.SuvCompacto4x4),
+            ("suv grande 4x4", CategoriaVeiculo.SuvGrande4x4),
+            ("fora de estrada", CategoriaVeiculo.ForaDeEstrada),
+            ("seda extra grande", CategoriaVeiculo.ExtraGrande),
+            ("extra grande", CategoriaVeiculo.ExtraGrande),
+            ("hatch subcompacto", CategoriaVeiculo.Subcompacto),
+            ("hatch compacto", CategoriaVeiculo.Compacto),
+            ("picape compacta", CategoriaVeiculo.PicapeCompacta),
+            ("suv compacto", CategoriaVeiculo.SuvCompacto),
+            ("suv grande", CategoriaVeiculo.SuvGrande),
+            ("suv medio", CategoriaVeiculo.SuvGrande),
+            ("seda medio", CategoriaVeiculo.Medio),
+            ("seda grande", CategoriaVeiculo.Grande),
+            ("subcompacto", CategoriaVeiculo.Subcompacto),
+            ("esportivo", CategoriaVeiculo.Esportivo),
+            ("minivan", CategoriaVeiculo.Minivan),
+            ("compacto", CategoriaVeiculo.Compacto),
+            ("picape", CategoriaVeiculo.Picape),
+            ("medio", CategoriaVeiculo.Medio),
+            ("grande", CategoriaVeiculo.Grande)
+        };
+        foreach (var (frase, categoria) in frases)
+            if (q.Contains(frase)) return categoria;
+        return null;
+    }
+
+    // Categoria antiga do banco na equivalente nova, para o filtro
+    // por categoria encontrar também registro ainda não recategorizado.
+    private static CategoriaVeiculo NormalizarCategoriaVeiculo(CategoriaVeiculo categoria)
+        => categoria switch
+        {
+            CategoriaVeiculo.Economico => CategoriaVeiculo.Compacto,
+            CategoriaVeiculo.Intermediario => CategoriaVeiculo.Medio,
+            CategoriaVeiculo.SUV => CategoriaVeiculo.SuvCompacto,
+            CategoriaVeiculo.Utilitario => CategoriaVeiculo.PicapeCompacta,
+            _ => categoria
+        };
+
+    // Distância de edição simples, para marca com erro de digitação.
+    private static int DistanciaEdicao(string a, string b)
+    {
+        var d = new int[a.Length + 1, b.Length + 1];
+        for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+        for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+        for (var i = 1; i <= a.Length; i++)
+            for (var j = 1; j <= b.Length; j++)
+                d[i, j] = Math.Min(
+                    Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1),
+                    d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+        return d[a.Length, b.Length];
+    }
 
     private static string Normalizar(string texto)
     {

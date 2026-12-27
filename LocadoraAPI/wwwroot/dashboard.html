@@ -110,11 +110,11 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label small">Data de início *</label>
-                            <input type="date" id="recDataInicio" class="form-control" onblur="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataInicio" class="form-control" onblur="periodoRecomendacaoMudou()" oninput="periodoRecomendacaoDigitando()">
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Devolução prevista *</label>
-                            <input type="date" id="recDataDevolucao" class="form-control" onblur="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataDevolucao" class="form-control" onblur="periodoRecomendacaoMudou()" oninput="periodoRecomendacaoDigitando()">
                         </div>
                     </div>
                     <fieldset id="recPreferencias" disabled>
@@ -140,11 +140,12 @@
                                 <option value="carga">Carga</option>
                             </select>
                         </div>
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-4 position-relative">
                             <label class="form-label small">Categoria</label>
-                            <input type="text" id="recCategoria" class="form-control" list="recCategorias"
+                            <input type="text" id="recCategoria" class="form-control"
                                    placeholder="Pesquise a categoria" autocomplete="off">
-                            <datalist id="recCategorias"></datalist>
+                            <div id="recCategoriasSugestoes" class="list-group position-absolute shadow-sm"
+                                 style="z-index: 20; display: none; max-height: 220px; overflow-y: auto;"></div>
                         </div>
                         <div class="col-12 col-md-4">
                             <label class="form-label small">Motorização</label>
@@ -268,27 +269,63 @@
                 : `<span class="text-muted">${mensagem}</span>`;
         }
         periodoRecomendacaoMudou();
+        // Ao corrigir o período para válido, o erro some na hora, sem
+        // clicar fora. Só valida com as duas datas completas e nunca
+        // reescreve os campos, para não reiniciar dia e mês ao digitar
+        // o ano.
+        function periodoRecomendacaoDigitando() {
+            const inicio = document.getElementById('recDataInicio').value;
+            const fim = document.getElementById('recDataDevolucao').value;
+            if (inicio.length === 10 && fim.length === 10)
+                periodoRecomendacaoMudou();
+        }
 
         // Categoria como pesquisa: digitar mostra as categorias
         // cadastradas que combinam; só vale categoria da lista ou vazio.
         const CATEGORIAS_RECOMENDACAO = {
-            'Subcompacto': 'Subcompacto', 'Compacto': 'Compacto',
-            'Médio': 'Medio', 'Grande': 'Grande', 'Extra Grande': 'ExtraGrande',
+            'Hatch Subcompacto': 'Subcompacto', 'Hatch Compacto': 'Compacto',
+            'Sedã Médio': 'Medio', 'Sedã Grande': 'Grande', 'Sedã Extra Grande': 'ExtraGrande',
             'SUV Compacto': 'SuvCompacto', 'SUV Grande': 'SuvGrande',
             'SUV Compacto 4x4': 'SuvCompacto4x4', 'SUV Grande 4x4': 'SuvGrande4x4',
             'Fora de Estrada': 'ForaDeEstrada', 'Minivan': 'Minivan',
             'Esportivo': 'Esportivo', 'Picape Compacta': 'PicapeCompacta',
             'Picape': 'Picape'
         };
-        document.getElementById('recCategorias').innerHTML =
-            Object.keys(CATEGORIAS_RECOMENDACAO)
-                .map(nome => `<option value="${nome}"></option>`).join('');
+        // Sugestões próprias ao digitar (o datalist nativo não
+        // aparecia): "suv g" sugere SUV Grande e SUV Grande 4x4.
+        const campoCategoria = document.getElementById('recCategoria');
+        const caixaSugestoes = document.getElementById('recCategoriasSugestoes');
+        const semAcentoBusca = texto => texto.normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        function mostrarSugestoesCategoria() {
+            const busca = semAcentoBusca(campoCategoria.value.trim());
+            const nomes = Object.keys(CATEGORIAS_RECOMENDACAO)
+                .filter(nome => !busca || busca.split(/\s+/)
+                    .every(parte => semAcentoBusca(nome).includes(parte)));
+            if (!nomes.length) { caixaSugestoes.style.display = 'none'; return; }
+            caixaSugestoes.innerHTML = nomes.map(nome =>
+                `<button type="button" class="list-group-item list-group-item-action py-1">${nome}</button>`).join('');
+            caixaSugestoes.style.display = 'block';
+            caixaSugestoes.querySelectorAll('button').forEach(btn =>
+                btn.addEventListener('mousedown', evento => {
+                    evento.preventDefault();
+                    campoCategoria.value = btn.textContent;
+                    caixaSugestoes.style.display = 'none';
+                }));
+        }
+        campoCategoria.addEventListener('input', mostrarSugestoesCategoria);
+        campoCategoria.addEventListener('focus', mostrarSugestoesCategoria);
+        campoCategoria.addEventListener('blur', () =>
+            setTimeout(() => caixaSugestoes.style.display = 'none', 150));
         function categoriaRecomendacao() {
             const texto = document.getElementById('recCategoria').value.trim();
             if (!texto) return null;
             const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            const apelidos = { 'subcompacto': 'Hatch Subcompacto', 'compacto': 'Hatch Compacto',
+                'medio': 'Sedã Médio', 'grande': 'Sedã Grande', 'extra grande': 'Sedã Extra Grande' };
             const nome = Object.keys(CATEGORIAS_RECOMENDACAO)
-                .find(n => semAcento(n) === semAcento(texto));
+                .find(n => semAcento(n) === semAcento(texto))
+                || apelidos[semAcento(texto)];
             return nome ? CATEGORIAS_RECOMENDACAO[nome] : undefined;
         }
 
@@ -332,22 +369,8 @@
                     return;
                 }
                 const data = await res.json();
-                const rotulos = { Subcompacto:'Subcompacto', Compacto:'Compacto', Medio:'Médio', Grande:'Grande', ExtraGrande:'Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Compacto', Intermediario:'Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto', Automatico: 'Automático', Manual: 'Manual',
+                const rotulos = { Subcompacto:'Hatch Subcompacto', Compacto:'Hatch Compacto', Medio:'Sedã Médio', Grande:'Sedã Grande', ExtraGrande:'Sedã Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Hatch Compacto', Intermediario:'Sedã Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto', Automatico: 'Automático', Manual: 'Manual',
                     Combustao: 'Combustão', Hibrido: 'Híbrido', Eletrico: 'Elétrico' };
-                const nomeCriterio = c => {
-                    const base = String(c || '').split(':')[0].trim();
-                    return base ? base.charAt(0).toUpperCase() + base.slice(1) : base;
-                };
-                const resumoCriterios = v => {
-                    const atendidos = (v.criteriosAtendidos || []).length;
-                    const naoAtendidos = v.criteriosNaoAtendidos || [];
-                    const total = atendidos + naoAtendidos.length;
-                    if (!total) return '';
-                    return `<small>Atende a ${atendidos} de ${total} ${total === 1 ? 'critério' : 'critérios'}` +
-                        (naoAtendidos.length
-                            ? `; não atende: ${naoAtendidos.map(c => escaparHtml(nomeCriterio(c))).join(', ')}`
-                            : '') + '.</small><br>';
-                };
                 const cards = (data.veiculos || []).map(v => `
                     <div class="border rounded p-2 mb-2">
                         <strong>${escaparHtml(capitalizar(v.marca))} ${escaparHtml(capitalizar(v.modelo))} ${v.ano}</strong>
@@ -360,7 +383,7 @@
                             : (Number(v.consumoKmLitro) > 0
                                 ? ' | consumo ' + Number(v.consumoKmLitro).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km/l'
                                 : '')}</small><br>
-                        ${resumoCriterios(v)}<small>${(v.criteriosAtendidos || []).map(c =>
+                        <small>${(v.criteriosAtendidos || []).map(c =>
                             `<span class="badge bg-success me-1">Atende: ${escaparHtml(c)}</span>`).join('')}${(v.criteriosNaoAtendidos || []).map(c =>
                             `<span class="badge bg-warning text-dark me-1">Não atende: ${escaparHtml(c)}</span>`).join('')}</small><br>
                         <a class="btn btn-sm btn-outline-dark mt-1" href="/locacoes.html?veiculoId=${v.veiculoId}&inicio=${body.dataInicio || ''}&devolucao=${body.dataDevolucaoPrevista || ''}">Usar este veículo</a>
