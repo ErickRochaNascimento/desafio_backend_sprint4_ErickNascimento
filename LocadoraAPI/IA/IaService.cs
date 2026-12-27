@@ -111,7 +111,7 @@ public class IaService : IIaService
             return new ChatIaResponseDto
             {
                 Resposta = contexto.RespostaDireta,
-                Fontes = contexto.Fontes,
+                Fontes = contexto.Fontes.Take(1).ToList(),
                 Acoes = FiltrarAcoes(contexto.Acoes),
                 Sugestoes = contexto.Sugestoes ?? new List<string>(),
                 IaDisponivel = true,
@@ -311,14 +311,16 @@ public class IaService : IIaService
         // antes de quem não atende, mesmo com nota menor; dentro de
         // cada grupo, a ordem é pela nota. Quando isso inverte a
         // nota na tela, o aviso explica, mesmo havendo quem atenda.
-        var maiorNotaAtende = recomendados
-            .Where(v => v.CriteriosNaoAtendidos.Count == 0)
-            .Select(v => (int?)v.Pontuacao).Max();
-        var maiorNotaNaoAtende = recomendados
-            .Where(v => v.CriteriosNaoAtendidos.Count > 0)
-            .Select(v => (int?)v.Pontuacao).Max();
-        if (maiorNotaAtende is not null && maiorNotaNaoAtende is not null
-            && maiorNotaAtende < maiorNotaNaoAtende)
+        // Inverte a nota na tela quando algum card que atende, vindo
+        // antes, tem nota menor que um card posterior que não atende
+        // (ex.: 77 e 62 atendendo antes de 67 que não atende).
+        var inverteNota = recomendados
+            .Select((v, i) => (v, i))
+            .Any(x => x.v.CriteriosNaoAtendidos.Count == 0
+                && recomendados.Skip(x.i + 1).Any(depois =>
+                    depois.CriteriosNaoAtendidos.Count > 0
+                    && depois.Pontuacao > x.v.Pontuacao));
+        if (inverteNota)
             aviso = (aviso is null ? string.Empty : aviso + " ") +
                      "A ordem prioriza quem atende a todos os critérios: " +
                      "por isso um veículo que atende aparece antes de outro " +

@@ -44,7 +44,9 @@ public class ContextoSglService
         var acoes = new List<AcaoChat>();
         var sb = new StringBuilder();
         var q = Normalizar(pergunta);
-        var hoje = DateTime.UtcNow.Date;
+        // Hoje no fuso de Salvador, não no UTC do servidor: à noite
+        // o UTC já virou o dia e devolução/vencida sairiam erradas.
+        var hoje = HojeBahia();
 
         // Estado da desambiguação: os candidatos vêm da resposta anterior
         // guardada no histórico da conversa. Resposta curta (sobrenome,
@@ -149,16 +151,39 @@ public class ContextoSglService
                 RespostaDireta: textoAjuda);
         }
 
+        // Pelo chat só cadastro de veículo (decisão do Erick):
+        // cliente e funcionário são cadastrados nas telas próprias,
+        // sem listar clientes como se fosse consulta.
+        if (System.Text.RegularExpressions.Regex.IsMatch(q,
+                @"(cadastr|adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcionario|usuario)"))
+        {
+            var ehFuncionario = Contem(q, "funcionario", "usuario");
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { ehFuncionario ? "Tela de Funcionários" : "Tela de Clientes" },
+                new List<AcaoChat>(),
+                RespostaDireta: ehFuncionario
+                    ? "Pelo chat eu só cadastro veículo. Funcionário é cadastrado na tela de Funcionários, com a sua confirmação."
+                    : "Pelo chat eu só cadastro veículo. Cliente é cadastrado na tela de Clientes, com a sua confirmação.");
+        }
+
+        // Fora do escopo conhecido (tempo, jogo, receita...): recusa
+        // como fora de escopo, nunca como pessoa não encontrada.
+        if (Contem(q, "previsao do tempo", "quem ganhou", "placar", "futebol",
+                "receita de", "bolo", "noticia", "noticias", "piada", "filme",
+                "musica", "horoscopo", "loteria", "jogo de ontem", "jogo ontem"))
+            return new ContextoRecuperado(string.Empty, new List<string>(),
+                new List<AcaoChat>(), ForaDoEscopo: true);
+
         if (Contem(q, "qualidade", "vale a pena", "custo beneficio", "qual e melhor",
                 "qual melhor", "melhor veiculo", "melhor carro", "qual escolher",
-                "qual devo", "qual comprar", "recomenda", "recomendacao",
+                "qual devo", "qual comprar", "recomend",
                 "mais economico", "bom carro", "carro bom")
             && !Contem(q, "mais barato", "menor diaria", "menor preco", "mais em conta",
                 "mais caro", "maior diaria", "maior preco")
             // Recomendação com critérios na frase ("recomende um SUV
             // grande 4x4 para 7 pessoas até R$ 600") é respondida com
             // os veículos que combinam, não com a explicação genérica.
-            && !(Contem(q, "recomenda", "recomendacao")
+            && !(Contem(q, "recomend")
                  && (CategoriaCitada(q) is not null
                      || System.Text.RegularExpressions.Regex.IsMatch(q,
                          @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d"))))
@@ -181,7 +206,11 @@ public class ContextoSglService
 
         // Intenção da pergunta: cada seção só entra se foi pedida,
         // para a fonte trazer somente o que foi usado na informação.
-        var querManutencao = Contem(q, "manutencao", "oficina", "quebrado");
+        var querManutencao = Contem(q, "manutencao", "oficina", "quebrado")
+            // Erro de digitação maior ("manutensao") também é manutenção,
+            // não motivo para despejar a frota.
+            || Tokenizar(q).Any(tok => tok.Length >= 7
+                && DistanciaEdicao(tok, "manutencao") <= 2);
         var querMaisBaratoTmp = Contem(q, "mais barato", "menor diaria", "menor preco", "mais em conta");
         var querMaisCaroTmp = Contem(q, "mais caro", "maior diaria", "maior preco");
         // Qualidade de veículo não é respondida no chat: direciona
@@ -189,7 +218,7 @@ public class ContextoSglService
         var querQualidade = !querMaisBaratoTmp && !querMaisCaroTmp && Contem(q,
             "qualidade", "vale a pena", "custo beneficio", "qual e melhor",
             "qual melhor", "melhor veiculo", "melhor carro", "qual escolher",
-            "qual devo", "qual comprar", "recomenda", "recomendacao",
+            "qual devo", "qual comprar", "recomend",
             "mais economico", "qualidade do", "bom carro", "carro bom");
         var querDevolucoes = !querMaisBaratoTmp && !querMaisCaroTmp && !querQualidade
             && (Contem(q, "devolu", "vence", "vencid", "atras", "entrega")
@@ -308,7 +337,7 @@ public class ContextoSglService
         // os disponíveis que combinam (categoria, lugares, orçamento,
         // câmbio, motorização), sem listar a frota inteira, e aponta
         // a Recomendação da tela inicial para a nota completa.
-        if (Contem(q, "recomenda", "recomendacao")
+        if (Contem(q, "recomend")
             && (categoriaCitada != null
                 || System.Text.RegularExpressions.Regex.IsMatch(q,
                     @"\d+\s*(pessoas|lugares)|ate\s*(r\$\s*)?\d")))
@@ -565,6 +594,34 @@ public class ContextoSglService
                 RespostaDireta: textoDesambiguacao);
         }
 
+        // Funcionários: lista direta quando pedem os cadastrados, e
+        // ficha direta da pessoa certa quando citam nome e cargo,
+        // sem confundir sobrenome com cliente homônimo.
+        if (querFuncionarios && usuariosCitados.Count == 0 && !clienteCitado)
+        {
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Funcionários ({todosUsuarios.Count})" },
+                new List<AcaoChat>(),
+                RespostaDireta: todosUsuarios.Count == 0
+                    ? "Não há funcionários cadastrados."
+                    : $"Encontrei {Plural(todosUsuarios.Count, "funcionário cadastrado", "funcionários cadastrados")}:\n" +
+                      string.Join("\n", todosUsuarios.Select(u =>
+                          $"- {CapitalizarAtributo(u.Nome)} ({RotuloPerfil(u.Perfil)}).")));
+        }
+        if (usuariosCitados.Count == 1 && !clienteCitado
+            && (Contem(q, "funcionario", "cargo", "trabalha") || querQuem))
+        {
+            var uCargo = usuariosCitados[0];
+            var regsCargo = todasLocacoes.Count(l => l.UsuarioId == uCargo.Id);
+            return new ContextoRecuperado(string.Empty,
+                new List<string> { $"Funcionário {CapitalizarAtributo(uCargo.Nome)}" },
+                new List<AcaoChat>(),
+                RespostaDireta:
+                    $"Sim, {CapitalizarAtributo(uCargo.Nome)} é funcionário, " +
+                    $"cargo de {RotuloPerfil(uCargo.Perfil)}, com " +
+                    $"{Plural(regsCargo, "locação registrada", "locações registradas")}.");
+        }
+
         // "Quais locações <cliente> fez?": lista as locações dela,
         // não só o perfil.
         if (clientesCitados.Count == 1 && Contem(q, "locacao", "locacoes")
@@ -743,7 +800,17 @@ public class ContextoSglService
                     && l.Status == StatusLocacao.EmAndamento);
                 var pendente = todasLocacoes.FirstOrDefault(l => l.VeiculoId == v.Id
                     && l.Status == StatusLocacao.Pendente);
-                if (ativa is not null)
+                if (ativa is not null && ativa.DataInicio.Date > hoje)
+                {
+                    // Reserva futura não é retirada: ninguém está com
+                    // o veículo ainda.
+                    linhasQuem.Add($"Ninguém está com o {nomeVeiculo} ainda: ele está " +
+                        $"reservado a partir de {ativa.DataInicio:dd/MM/yyyy} para " +
+                        $"{CapitalizarAtributo(ativa.NomeCliente)} (locação #{ativa.Id}, " +
+                        $"devolução prevista em {ativa.DataDevolucaoPrevista:dd/MM/yyyy}).");
+                    fontesQuem.Add($"Locação #{ativa.Id}");
+                }
+                else if (ativa is not null)
                 {
                     linhasQuem.Add($"O {nomeVeiculo} está com {CapitalizarAtributo(ativa.NomeCliente)} " +
                         $"(locação #{ativa.Id}, desde {ativa.DataInicio:dd/MM/yyyy}, " +
@@ -762,7 +829,11 @@ public class ContextoSglService
                         ? $" Atenção: existe a locação pendente #{pendente.Id} de " +
                           $"{CapitalizarAtributo(pendente.NomeCliente)}, vencida em " +
                           $"{pendente.DataDevolucaoPrevista:dd/MM/yyyy}, aguardando tratamento na tela de Locações."
-                        : pendente is not null
+                        : pendente is not null && pendente.DataInicio.Date > hoje
+                            ? $" Ele está reservado a partir de {pendente.DataInicio:dd/MM/yyyy} " +
+                              $"para {CapitalizarAtributo(pendente.NomeCliente)} " +
+                              $"(locação pendente #{pendente.Id})."
+                            : pendente is not null
                             ? $" Existe a locação pendente #{pendente.Id} de " +
                               $"{CapitalizarAtributo(pendente.NomeCliente)} para este veículo."
                             : string.Empty;
@@ -779,7 +850,7 @@ public class ContextoSglService
         // (hoje/amanhã/semana), "nenhuma" explícito e fonte escopada.
         if (querDevolucoes && !clienteCitado && usuariosCitados.Count == 0)
         {
-            var querVencidas = Contem(q, "vencid", "atras");
+            var querVencidas = Contem(q, "vencid", "atras", "passada", "passado");
             // Data específica pedida ("vencem em 30/12/2026?") manda
             // na janela, não o dia de hoje.
             var mData = System.Text.RegularExpressions.Regex.Match(pergunta,
@@ -821,10 +892,20 @@ public class ContextoSglService
             string fonteDev;
             if (querVencidas && !querHoje && !querAmanha && !querSemana)
             {
-                listaDev = locacoesAtivas.Where(l => l.DataDevolucaoPrevista.Date < hoje).ToList();
+                // Vencida é devolução já passada, em andamento ou
+                // pendente: pendente vencida não some da resposta.
+                listaDev = todasLocacoes
+                    .Where(l => (l.Status == StatusLocacao.EmAndamento
+                                 || l.Status == StatusLocacao.Pendente)
+                             && l.DataDevolucaoPrevista.Date < hoje)
+                    .OrderBy(l => l.DataDevolucaoPrevista)
+                    .ToList();
                 cabecalhoDev = listaDev.Count == 0
                     ? "Nenhuma locação vencida no momento."
-                    : $"{Plural(listaDev.Count, "locação vencida", "locações vencidas")}:";
+                    : querPendentes
+                        ? $"{Plural(listaDev.Count, "locação pendente vencida", "locações pendentes vencidas")} " +
+                          $"(devolução já passada):"
+                        : $"{Plural(listaDev.Count, "locação vencida", "locações vencidas")}:";
                 fonteDev = listaDev.Count == 1 ? $"Locação #{listaDev[0].Id}"
                     : $"Locações vencidas ({listaDev.Count})";
             }
@@ -976,6 +1057,17 @@ public class ContextoSglService
             // futura é dita como "reservado a partir de", não como
             // aluguel em andamento.
             var pedeAlugados = Contem(q, "alugad");
+            // Total sem o filtro de status: consulta por marca diz o
+            // total e os disponíveis quando diferirem, sem omitir o
+            // alugado da contagem.
+            var totalSemStatus = veiculos
+                .Where(v => coresCitadasNorm.Count == 0 || coresCitadasNorm.Contains(Normalizar(v.Cor)))
+                .Where(v => marcasCitadasNorm.Count == 0 || marcasCitadasNorm.Contains(Normalizar(v.Marca)))
+                .Where(v => motorizacaoCitada == null || v.Motorizacao == motorizacaoCitada)
+                .Where(v => categoriaCitada == null
+                    || NormalizarCategoriaVeiculo(v.Categoria) == categoriaCitada)
+                .Where(v => cambioCitado == null || v.Cambio == cambioCitado)
+                .Count();
             // Reserva futura não conta como alugado: o cabeçalho separa
             // quem está alugado de quem só está reservado.
             var reservadosFiltrados = filtrados
@@ -999,8 +1091,12 @@ public class ContextoSglService
                             : $"Encontrei {Plural(alugadosFiltrados, "veículo", "veículos")} {rotulo} " +
                               $"{(alugadosFiltrados == 1 ? "alugado" : "alugados")} e " +
                               $"{TrechoReservados(reservadosFiltrados)}:")
-                    : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo}, " +
-                      $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
+                    : totalSemStatus != filtrados.Count
+                        ? $"Encontrei {Plural(totalSemStatus, "veículo", "veículos")} {rotulo} no total, " +
+                          $"{Plural(filtrados.Count, "disponível", "disponíveis")} " +
+                          $"{(Contem(q, "disponiv", "livre") ? "no momento" : "nesta consulta")}:"
+                        : $"Encontrei {Plural(filtrados.Count, "veículo", "veículos")} {rotulo}, " +
+                          $"{Plural(filtrados.Count(v => v.Status == StatusVeiculo.Disponivel), "disponível", "disponíveis")}:";
             var linhasFiltrados = filtrados
                 .Select(v => LinhaListaVeiculos(v, filtrados.Count, todasLocacoes, hoje));
             return new ContextoRecuperado(string.Empty,
@@ -1335,7 +1431,9 @@ public class ContextoSglService
 
         // "Quem é <nome>?" sem nenhuma pessoa encontrada: dizer isso no
         // contexto, em vez de cair no resumo da frota.
-        if (!clienteCitado && usuariosCitados.Count == 0 && palavras.Count > 0 && Contem(q, "quem"))
+        if (!clienteCitado && usuariosCitados.Count == 0 && palavras.Count > 0
+            && palavras.Count <= 4 && !querFuncionarios && !querClientes
+            && (Contem(q, "quem e", "quem eh") || q.TrimStart().StartsWith("quem e ")))
         {
             return new ContextoRecuperado(string.Empty,
                 new List<string> { "Clientes e funcionários" },
@@ -1383,9 +1481,21 @@ public class ContextoSglService
             || (querLocacoes && !clienteCitado && !querLocacoesDoFuncionario);
         var itensLista = ehLista ? linhasLista.Count(l => l.StartsWith("- ")) : 0;
 
-        return new ContextoRecuperado(textoCompleto, fontes.Distinct().ToList(), acoes,
+        // Fonte única no rodapé: a primeira seção usada na resposta.
+        return new ContextoRecuperado(textoCompleto,
+            fontes.Distinct().Take(1).ToList(), acoes,
             ItensLista: itensLista,
             TextoLista: itensLista > 0 ? string.Join("\n", linhasLista) : null);
+    }
+
+    private static DateTime HojeBahia()
+    {
+        try
+        {
+            var fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Bahia");
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, fuso).Date;
+        }
+        catch { return DateTime.UtcNow.AddHours(-3).Date; }
     }
 
     // Plural correto: "1 veículo encontrado", "2 veículos encontrados".
@@ -1611,7 +1721,7 @@ public class ContextoSglService
         "hibrido", "hibridos", "hibrida", "eletrico", "eletricos",
         "eletrica", "combustao", "motorizacao", "tipo", "qualidade",
         "melhor", "vale", "pena", "custo", "beneficio", "escolher",
-        "recomenda", "recomendacao", "economico", "economica",
+        "recomend", "economico", "economica",
         "cancela", "cancelar", "cancele", "cria", "criar", "crie",
         "exclui", "excluir", "exclua", "apaga", "apagar", "conclui",
         "concluir", "conclua", "finaliza", "finalizar", "edita",
@@ -1620,6 +1730,9 @@ public class ContextoSglService
         "quantas", "quanto", "gastou", "faturou", "receita", "soma",
         "media", "primeira", "ultima", "recente", "antiga", "reserva",
         "aluguel", "pegou", "alugou", "ficou", "saiu", "categoria",
+            "cadastrado", "cadastrados", "cadastrada", "cadastradas",
+            "cargo", "trabalha", "funcionaria", "funcionarias",
+            "passada", "passado", "ganhou", "ontem",
         "cambio", "manual", "automatico", "esportivo", "esportivos",
         "picape", "minivan", "hatch", "seda", "pessoas", "recomende"
     };

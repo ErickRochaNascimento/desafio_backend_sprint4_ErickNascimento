@@ -88,15 +88,22 @@ public static class RecomendacaoPontuacao
         if (!string.IsNullOrWhiteSpace(c.Cambio))
             Selo(string.Equals(v.Cambio, c.Cambio, StringComparison.OrdinalIgnoreCase),
                 "câmbio");
+        // Selo só de critério pedido: categoria só quando escolhida
+        // no formulário; sem categoria, o uso escolhido vira o selo
+        // ("uso: cidade"), em vez de "categoria" atendida do nada.
         var categoriasDesejadas = CategoriasDesejadas(c);
-        if (categoriasDesejadas is not null)
+        if (!string.IsNullOrWhiteSpace(c.Categoria) && categoriasDesejadas is not null)
             Selo(categoriasDesejadas.Contains(NormalizarCategoria(v.Categoria)), "categoria");
+        else if (!string.IsNullOrWhiteSpace(c.Uso) && categoriasDesejadas is not null)
+            Selo(categoriasDesejadas.Contains(NormalizarCategoria(v.Categoria)),
+                $"uso: {c.Uso.Trim().ToLowerInvariant()}");
         if (!string.IsNullOrWhiteSpace(c.Motorizacao))
             Selo(string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase),
                 "motorização");
-        // Orçamento 0 é "sem limite": atende sempre e é rotulado assim.
-        Selo(c.OrcamentoDiaria <= 0 || v.ValorDiaria <= c.OrcamentoDiaria,
-            c.OrcamentoDiaria <= 0 ? "orçamento sem limite" : "orçamento");
+        // Orçamento só vira selo quando informado: sem limite não é
+        // critério atendido.
+        if (c.OrcamentoDiaria > 0)
+            Selo(v.ValorDiaria <= c.OrcamentoDiaria, "orçamento");
         return (atendidos, naoAtendidos);
     }
 

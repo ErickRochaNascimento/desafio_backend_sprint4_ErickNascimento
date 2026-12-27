@@ -611,14 +611,49 @@ async function excluirComSenha(url, mensagem) {
         const rotulos = { marca: 'marca', modelo: 'modelo', ano: 'ano', placa: 'placa',
             cor: 'cor', categoria: 'categoria', lugares: 'lugares', cambio: 'cambio',
             motorizacao: 'motorizacao', diaria: 'valorDiaria', valor: 'valorDiaria',
-            consumo: 'consumoKmLitro' };
-        const comRotulo = [...texto.matchAll(
-            /(marca|modelo|ano|placa|cor|categoria|lugares|c[aâ]mbio|motoriza[cç][aã]o|di[aá]ria|valor|consumo)\s*[:=]\s*([^;,|\n]+)/gi)];
-        if (comRotulo.length >= 3) {
-            comRotulo.forEach(m => {
+            preco: 'valorDiaria', consumo: 'consumoKmLitro' };
+        // Rótulos com ou sem dois-pontos ("marca: GWM", "marca GWM",
+        // "cor preto"): o valor vai até o próximo rótulo, ponto e
+        // vírgula ou fim, preservando a vírgula decimal (14,5 não
+        // vira 14) e sem duplicar o rótulo no valor ("Marca Marca").
+        const padraoRotulo = /(marca|modelo|ano|placa|cor|categoria|lugares|c[aâ]mbio|motoriza[cç][aã]o|di[aá]ria|valor|pre[cç]o|consumo)\b\s*[:=]?\s*/gi;
+        const achados = [...texto.matchAll(padraoRotulo)];
+        // Modo rotulado só com rótulos de identidade; texto livre
+        // com "5 lugares, diária..., consumo..." continua livre.
+        const rotulosIdentidade = achados.filter(m =>
+            ['marca','modelo','ano','placa','cor','categoria','cambio','motorizacao']
+                .includes(normalizarBusca(m[1]))).length;
+        if (achados.length >= 3 && rotulosIdentidade >= 2) {
+            achados.forEach((m, i) => {
                 const chave = rotulos[normalizarBusca(m[1])];
-                if (chave) bruto[chave] = m[2].trim();
+                if (!chave || bruto[chave] !== undefined) return;
+                const inicio = m.index + m[0].length;
+                const fim = i + 1 < achados.length ? achados[i + 1].index : texto.length;
+                let valor = texto.slice(inicio, fim)
+                    .split(/[;|\n]/)[0]
+                    .split(/,\s+(?=\d)/)[0]
+                    .replace(/,\s*$/, '').trim();
+                // "5 lugares": o número pode vir antes do rótulo.
+                if (chave === 'lugares' && !/\d/.test(valor)) {
+                    const antes = texto.slice(0, m.index).match(/(\d+)\s*$/);
+                    if (antes) valor = antes[1];
+                }
+                if (valor) bruto[chave] = valor;
             });
+            // Marca e modelo sem rótulo no começo ("GWM Haval H6, ano
+            // 2025..."): o texto antes do primeiro rótulo é marca +
+            // modelo, primeira palavra é a marca.
+            if (!bruto.marca && achados.length) {
+                const antes = texto.slice(0, achados[0].index)
+                    .replace(/[,;|]\s*$/, '').trim();
+                const palavrasAntes = antes.split(/\s+/).filter(Boolean);
+                if (palavrasAntes.length >= 2) {
+                    bruto.marca = palavrasAntes[0];
+                    if (!bruto.modelo) bruto.modelo = palavrasAntes.slice(1).join(' ');
+                } else if (palavrasAntes.length === 1) {
+                    bruto.marca = palavrasAntes[0];
+                }
+            }
             return bruto;
         }
         let resto = ' ' + texto + ' ';
@@ -642,24 +677,36 @@ async function excluirComSenha(url, mensagem) {
         if (!bruto.valorDiaria && decimais.length) bruto.valorDiaria = decimais.shift();
         if (!bruto.consumoKmLitro && decimais.length) bruto.consumoKmLitro = decimais.shift();
         if (!bruto.lugares) pegar(/\b([1-9]|1\d|20)\b/, 'lugares');
-        // O que sobrou em texto: marca, modelo e cor.
-        const segmentos = resto.split(/[,;|]/).map(t => t.trim()).filter(t =>
-            t && !/^\d+([.,]\d+)?$/.test(t) && !/^(km\/l|lugares?|r\$)$/i.test(t));
-        const palavras = segmentos.flatMap(t => t.split(/\s+/)).filter(Boolean);
-        if (segmentos.length >= 2) {
+        // O que sobrou em texto: marca, modelo e cor. Rótulo solto
+        // ("ano", "placa", "cor"...) não é valor: sai dos segmentos.
+        const rotulosSoltos = new Set(['marca', 'modelo', 'ano', 'placa', 'cor',
+            'categoria', 'lugares', 'cambio', 'motorizacao', 'diaria', 'valor',
+            'preco', 'consumo']);
+        const segmentos = resto.split(/[,;|]/)
+            .map(t => t.trim().split(/\s+/)
+                .filter(palavra => !rotulosSoltos.has(normalizarBusca(palavra)))
+                .join(' '))
+            .filter(t => t && !/^\d+([.,]\d+)?$/.test(t)
+                && !/^(km\/l|lugares?|r\$)$/i.test(t));
+        if (segmentos.length >= 2 && segmentos[0].split(/\s+/).length === 1) {
             bruto.marca = segmentos[0];
             bruto.modelo = segmentos[1];
             if (!bruto.cor && segmentos.length >= 3)
                 bruto.cor = segmentos[segmentos.length - 1];
-        } else if (palavras.length >= 3) {
-            bruto.marca = palavras[0];
-            bruto.modelo = palavras[1];
-            if (!bruto.cor) bruto.cor = palavras.slice(2).join(' ');
-        } else if (palavras.length === 2) {
-            bruto.marca = palavras[0];
-            bruto.modelo = palavras[1];
-        } else if (palavras.length === 1) {
-            bruto.marca = palavras[0];
+        } else if (segmentos.length >= 1) {
+            // "GWM Haval H6 Teste": primeira palavra é a marca, o
+            // restante do segmento é o modelo.
+            const palavras = segmentos[0].split(/\s+/).filter(Boolean);
+            if (palavras.length >= 2) {
+                bruto.marca = palavras[0];
+                bruto.modelo = palavras.slice(1).join(' ');
+            } else if (palavras.length === 1) {
+                bruto.marca = palavras[0];
+                if (segmentos.length >= 2) bruto.modelo = segmentos[1];
+            }
+            if (!bruto.cor && segmentos.length >= 2
+                && segmentos[segmentos.length - 1] !== bruto.modelo)
+                bruto.cor = segmentos[segmentos.length - 1];
         }
         return bruto;
     }
@@ -871,7 +918,7 @@ async function excluirComSenha(url, mensagem) {
             return;
         }
         if (cadastro.aguardandoConfirmacao) {
-            if (['confirmar', 'confirmar cadastro', 'sim', 'salvar'].includes(comando)) {
+            if (['confirmar', 'confirmar cadastro', 'sim', 's', 'salvar'].includes(comando)) {
                 await salvarCadastro();
             } else if (comando === 'editar') {
                 escolherCampoEditar();
@@ -936,7 +983,7 @@ async function excluirComSenha(url, mensagem) {
         entrada.value = '';
         if (aguardandoSimCadastro && !cadastro) {
             aguardandoSimCadastro = false;
-            if (/^s$/i.test(texto)) {
+            if (/^s(im)?[.!]?$/i.test(texto)) {
                 bolhaCadastro(texto, true);
                 iniciarCadastro();
                 return;
@@ -948,6 +995,15 @@ async function excluirComSenha(url, mensagem) {
             aguardandoSimCadastro = true;
             bolha('Você deseja cadastrar um veículo? Se sim, digite S. ' +
                   'Se não, digite o que deseja.', false);
+            return;
+        }
+        if (!cadastro && /(cadastr|adicion|inclu|registr|novo|nova)\w*\s+(um\s+|uma\s+)?(cliente|funcion[aá]rio|usu[aá]rio)/i.test(texto)) {
+            bolha(texto, true);
+            const ehFuncionario = /funcion[aá]rio|usu[aá]rio/i.test(texto);
+            bolha(ehFuncionario
+                ? 'Pelo chat eu só cadastro veículo. Funcionário é cadastrado na tela de Funcionários, com a sua confirmação.'
+                : 'Pelo chat eu só cadastro veículo. Cliente é cadastrado na tela de Clientes, com a sua confirmação.',
+                false);
             return;
         }
         const ehCadastro = !!cadastro
