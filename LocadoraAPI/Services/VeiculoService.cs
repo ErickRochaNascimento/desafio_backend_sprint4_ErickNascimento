@@ -19,6 +19,7 @@ public class VeiculoService : IVeiculoService
 
     public async Task<List<VeiculoResponseDto>> ListarAsync(string? status)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var query = _context.Veiculos.AsQueryable();
 
         if (!string.IsNullOrEmpty(status) &&
@@ -34,6 +35,7 @@ public class VeiculoService : IVeiculoService
 
     public async Task<VeiculoResponseDto?> BuscarPorIdAsync(int id)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var veiculo = await _context.Veiculos.FindAsync(id);
         return veiculo is null ? null : ToDto(veiculo);
     }
@@ -143,6 +145,7 @@ public class VeiculoService : IVeiculoService
     public async Task<List<VeiculoResponseDto>> ListarDisponiveisNoPeriodoAsync(
         DateTime inicio, DateTime fim)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         if (fim <= inicio) fim = inicio.AddDays(1);
         var ocupados = await _context.Locacoes.AsNoTracking()
             .Where(l => (l.Status == StatusLocacao.EmAndamento
@@ -162,6 +165,7 @@ public class VeiculoService : IVeiculoService
 
     public async Task<List<VeiculoResponseDto>> BuscarAsync(string? termo, string? status)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var query = _context.Veiculos.AsQueryable();
         if (!string.IsNullOrEmpty(status) && Enum.TryParse<StatusVeiculo>(status, true, out var statusEnum))
             query = query.Where(v => v.Status == statusEnum);

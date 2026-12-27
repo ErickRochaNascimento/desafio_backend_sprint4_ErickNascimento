@@ -17,6 +17,7 @@ public class DashboardService : IDashboardService
 
     public async Task<DashboardDto> ObterResumoAsync()
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var veiculos = await _context.Veiculos.ToListAsync();
 
         return new DashboardDto
@@ -31,6 +32,7 @@ public class DashboardService : IDashboardService
 
     public async Task<DashboardHojeDto> ObterResumoHojeAsync()
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         // "Hoje" no fuso America/Bahia, não no relógio do servidor:
         // os limites do dia local convertidos para UTC, como os
         // registros são gravados.

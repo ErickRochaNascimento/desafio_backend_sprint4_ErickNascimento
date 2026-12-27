@@ -146,6 +146,7 @@ public class ClienteService : IClienteService
 
     private async Task<List<ClienteResponseDto>> MontarClientesAsync()
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var locacoes = await _context.Locacoes.AsNoTracking().ToListAsync();
         var cadastrados = await _context.Clientes.AsNoTracking().ToListAsync();
         var porCpf = locacoes.GroupBy(l => l.CpfCliente)

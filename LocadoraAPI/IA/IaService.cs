@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using LocadoraAPI.Data;
 using LocadoraAPI.Models.Enums;
+using LocadoraAPI.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace LocadoraAPI.IA;
@@ -225,6 +226,7 @@ public class IaService : IIaService
             throw new InvalidOperationException(
                 $"Período no passado: a data de início ({inicioPeriodo:dd/MM/yyyy}) " +
                 "já passou. Informe um período a partir de hoje.");
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var locacoesPeriodo = await _context.Locacoes.AsNoTracking()
             .Where(l => l.Status == StatusLocacao.EmAndamento
                      || l.Status == StatusLocacao.Pendente)

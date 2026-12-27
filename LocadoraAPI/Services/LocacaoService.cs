@@ -19,6 +19,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<List<LocacaoResponseDto>> ListarAsync()
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         return await _context.Locacoes
             .Include(l => l.Veiculo)
             .Include(l => l.Usuario)
@@ -28,6 +29,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<LocacaoResponseDto?> BuscarPorIdAsync(int id)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var locacao = await _context.Locacoes
             .Include(l => l.Veiculo)
             .Include(l => l.Usuario)
@@ -38,6 +40,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<LocacaoResponseDto> CriarAsync(CreateLocacaoDto dto, int usuarioId)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var veiculo = await _context.Veiculos.FindAsync(dto.VeiculoId)
             ?? throw new InvalidOperationException("Veículo não encontrado.");
 
@@ -77,9 +80,24 @@ public class LocacaoService : ILocacaoService
             }
         }
 
-        // So marca alugado se a locacao ja comecou; reserva futura
-        // mantem o status atual ate o inicio.
-        if (dto.DataInicio <= DateTime.UtcNow)
+        // Sem dupla reserva: período que cruza locação pendente ou
+        // em andamento do mesmo veículo é recusado.
+        var periodoOcupado = await _context.Locacoes.AnyAsync(l =>
+            l.VeiculoId == dto.VeiculoId
+            && (l.Status == StatusLocacao.Pendente
+                || l.Status == StatusLocacao.EmAndamento)
+            && l.DataInicio < dto.DataDevolucaoPrevista
+            && l.DataDevolucaoPrevista > dto.DataInicio);
+        if (periodoOcupado)
+            throw new InvalidOperationException(
+                "Este veículo já tem locação ou reserva nesse período. " +
+                "Escolha outro período ou outro veículo.");
+
+        // Início futuro nasce Pendente (reserva) e o veículo só é
+        // marcado Alugado quando a data de início chega; início hoje
+        // ou no passado já nasce EmAndamento.
+        var statusInicial = LocacaoStatusSync.StatusParaInicio(dto.DataInicio);
+        if (statusInicial == StatusLocacao.EmAndamento)
             veiculo.Status = StatusVeiculo.Alugado;
 
         var locacao = new Locacao
@@ -95,7 +113,7 @@ public class LocacaoService : ILocacaoService
             EnderecoEstado = dto.EnderecoEstado,
             DataInicio = dto.DataInicio,
             DataDevolucaoPrevista = dto.DataDevolucaoPrevista,
-            Status = StatusLocacao.EmAndamento
+            Status = statusInicial
         };
 
         _context.Locacoes.Add(locacao);
@@ -109,6 +127,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<LocacaoResponseDto?> ConcluirAsync(int id)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var locacao = await _context.Locacoes
             .Include(l => l.Veiculo)
             .Include(l => l.Usuario)
@@ -122,7 +141,8 @@ public class LocacaoService : ILocacaoService
 
         locacao.Status = StatusLocacao.Concluida;
         locacao.DataDevolucaoReal = DateTime.UtcNow;
-        if (!await _context.Locacoes.AnyAsync(l => l.VeiculoId == locacao.VeiculoId
+        if (locacao.Veiculo.Status == StatusVeiculo.Alugado
+            && !await _context.Locacoes.AnyAsync(l => l.VeiculoId == locacao.VeiculoId
                 && l.Id != locacao.Id && l.Status == StatusLocacao.EmAndamento))
             locacao.Veiculo.Status = StatusVeiculo.Disponivel;
 
@@ -132,6 +152,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<LocacaoResponseDto?> CancelarAsync(int id)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var locacao = await _context.Locacoes
             .Include(l => l.Veiculo)
             .Include(l => l.Usuario)
@@ -145,7 +166,8 @@ public class LocacaoService : ILocacaoService
                 "Apenas locações pendentes ou em andamento podem ser canceladas.");
 
         locacao.Status = StatusLocacao.Cancelada;
-        if (!await _context.Locacoes.AnyAsync(l => l.VeiculoId == locacao.VeiculoId
+        if (locacao.Veiculo.Status == StatusVeiculo.Alugado
+            && !await _context.Locacoes.AnyAsync(l => l.VeiculoId == locacao.VeiculoId
                 && l.Id != locacao.Id && l.Status == StatusLocacao.EmAndamento))
             locacao.Veiculo.Status = StatusVeiculo.Disponivel;
 
@@ -155,6 +177,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<bool> ExcluirAsync(int id)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var locacao = await _context.Locacoes
             .Include(l => l.Veiculo)
             .FirstOrDefaultAsync(l => l.Id == id);
@@ -172,6 +195,7 @@ public class LocacaoService : ILocacaoService
 
     public async Task<List<LocacaoResponseDto>> BuscarAsync(string? termoBusca) // Linha alterada
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var query = _context.Locacoes.Include(l => l.Veiculo).Include(l => l.Usuario).AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(termoBusca))

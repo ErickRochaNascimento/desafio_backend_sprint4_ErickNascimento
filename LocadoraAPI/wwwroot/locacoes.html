@@ -43,11 +43,19 @@
             </button>
         </div>
 
-        <div class="d-flex gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <button class="btn btn-sm btn-outline-secondary active" onclick="filtrar('')" id="f-todas">Todas</button>
             <button class="btn btn-sm btn-outline-primary" onclick="filtrar('EmAndamento')" id="f-andamento">Em andamento</button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="filtrar('Pendente')" id="f-pendente">Pendentes</button>
             <button class="btn btn-sm btn-outline-success" onclick="filtrar('Concluida')" id="f-concluida">Concluídas</button>
             <button class="btn btn-sm btn-outline-danger" onclick="filtrar('Cancelada')" id="f-cancelada">Canceladas</button>
+            <select id="ordenacao" class="form-select form-select-sm ms-auto" style="width:auto"
+                    onchange="ordenarTabela()">
+                <option value="recente">Ordenar: locação mais recente</option>
+                <option value="antiga">Locação mais antiga</option>
+                <option value="cliente">Nome do cliente</option>
+                <option value="placa">Placa</option>
+            </select>
         </div>
 
         <div class="mb-3">
@@ -267,7 +275,7 @@
             filtroAtual = status;
             document.querySelectorAll('[id^="f-"]').forEach(b => b.classList.remove('active'));
             const ids = {
-                '': 'f-todas', 'EmAndamento': 'f-andamento',
+                '': 'f-todas', 'EmAndamento': 'f-andamento', 'Pendente': 'f-pendente',
                 'Concluida': 'f-concluida', 'Cancelada': 'f-cancelada'
             };
             document.getElementById(ids[status])?.classList.add('active');
@@ -279,7 +287,7 @@
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
             const termo = document.getElementById('termoBusca').value;
-            const lista = locacoesOriginais.filter(l =>
+            const filtradas = locacoesOriginais.filter(l =>
                 (!filtroAtual || l.status === filtroAtual) &&
                 combinaBusca(termo, [
                     l.id, l.nomeCliente, l.cpfCliente, formatarCpf(l.cpfCliente),
@@ -291,6 +299,24 @@
                       Cancelada: 'Cancelada', Pendente: 'Pendente' }[l.status] ?? '',
                     l.diarias, numeroBuscavel(l.valorTotal)
                 ]));
+            const ordem = document.getElementById('ordenacao').value;
+            const lista = [...filtradas].sort((a, b) => {
+                if (ordem === 'cliente')
+                    return (a.nomeCliente || '').localeCompare(b.nomeCliente || '', 'pt-BR')
+                        || (new Date(b.dataInicio || 0) - new Date(a.dataInicio || 0));
+                if (ordem === 'placa')
+                    return placaMaiuscula(a.placaVeiculo).localeCompare(placaMaiuscula(b.placaVeiculo), 'pt-BR')
+                        || (new Date(b.dataInicio || 0) - new Date(a.dataInicio || 0));
+                const inicioA = new Date(a.dataInicio || 0).getTime() || 0;
+                const inicioB = new Date(b.dataInicio || 0).getTime() || 0;
+                const criadoA = new Date(a.criadoEm || 0).getTime() || 0;
+                const criadoB = new Date(b.criadoEm || 0).getTime() || 0;
+                if (ordem === 'antiga')
+                    return (inicioA - inicioB) || (criadoA - criadoB)
+                        || ((a.id ?? 0) - (b.id ?? 0));
+                return (inicioB - inicioA) || (criadoB - criadoA)
+                    || ((b.id ?? 0) - (a.id ?? 0));
+            });
 
             if (!lista.length) {
                 tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-muted">Nenhuma locação encontrada.</td></tr>`;
@@ -622,6 +648,11 @@
         });
 
         function filtrarTabela() {
+            paginacao.reiniciar();
+            renderizarTabela();
+        }
+
+        function ordenarTabela() {
             paginacao.reiniciar();
             renderizarTabela();
         }

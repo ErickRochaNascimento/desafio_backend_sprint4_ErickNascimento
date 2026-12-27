@@ -3,6 +3,7 @@ using System.Text;
 using LocadoraAPI.Data;
 using LocadoraAPI.Models;
 using LocadoraAPI.Models.Enums;
+using LocadoraAPI.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace LocadoraAPI.IA;
@@ -40,6 +41,7 @@ public class ContextoSglService
     public async Task<ContextoRecuperado> MontarAsync(string pergunta, string? perguntaAnterior = null,
         string? respostaAnterior = null)
     {
+        await LocacaoStatusSync.SincronizarAsync(_context);
         var fontes = new List<string>();
         var acoes = new List<AcaoChat>();
         var sb = new StringBuilder();

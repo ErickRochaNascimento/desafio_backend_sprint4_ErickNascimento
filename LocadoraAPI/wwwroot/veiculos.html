@@ -23,11 +23,17 @@
         </div>
 
         <!-- Filtro -->
-        <div class="d-flex gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <button class="btn btn-sm btn-outline-secondary active" onclick="filtrar('')" id="f-todos">Todos</button>
             <button class="btn btn-sm btn-outline-success" onclick="filtrar('Disponivel')" id="f-disp">Disponíveis</button>
             <button class="btn btn-sm btn-outline-primary" onclick="filtrar('Alugado')" id="f-alug">Alugados</button>
             <button class="btn btn-sm btn-outline-warning" onclick="filtrar('Manutencao')" id="f-man">Manutenção</button>
+            <select id="ordenacao" class="form-select form-select-sm ms-auto" style="width:auto"
+                    onchange="ordenarTabela()">
+                <option value="recente">Ordenar: criado recentemente</option>
+                <option value="antigo">Criado antigo</option>
+                <option value="placa">Placa</option>
+            </select>
         </div>
 
         <div class="mb-3">
@@ -192,7 +198,7 @@
 
         function renderTabela() {
             const termo = document.getElementById('buscaVeiculo').value;
-            const data = veiculosCache.filter(v =>
+            const filtrados = veiculosCache.filter(v =>
                 (!filtroAtual || v.status === filtroAtual) &&
                 combinaBusca(termo, [
                     v.id, v.placa, v.marca, v.modelo, v.ano, v.cor,
@@ -208,6 +214,16 @@
                     v.status, { Disponivel: 'Disponível', Alugado: 'Alugado', Manutencao: 'Manutenção' }[v.status] ?? '',
                     v.ultimoEditorNome, dataBuscavel(v.criadoEm), dataBuscavel(v.editadoEm)
                 ]));
+            const ordem = document.getElementById('ordenacao').value;
+            const data = [...filtrados].sort((a, b) => {
+                if (ordem === 'placa')
+                    return placaMaiuscula(a.placa).localeCompare(placaMaiuscula(b.placa), 'pt-BR');
+                const criadoA = new Date(a.criadoEm || 0).getTime() || 0;
+                const criadoB = new Date(b.criadoEm || 0).getTime() || 0;
+                if (ordem === 'antigo')
+                    return (criadoA - criadoB) || ((a.id ?? 0) - (b.id ?? 0));
+                return (criadoB - criadoA) || ((b.id ?? 0) - (a.id ?? 0));
+            });
             const tbody = document.getElementById('tabela');
             const isAdmin = getPerfil() === 'Administrador';
 
@@ -405,6 +421,11 @@
         }
 
         function buscarVeiculos() {
+            paginacao.reiniciar();
+            renderTabela();
+        }
+
+        function ordenarTabela() {
             paginacao.reiniciar();
             renderTabela();
         }
