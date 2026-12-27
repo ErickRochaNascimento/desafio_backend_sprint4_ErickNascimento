@@ -296,7 +296,9 @@
             document.getElementById('marca').value = v.marca;
             document.getElementById('ano').value = v.ano;
             document.getElementById('cor').value = v.cor;
-            document.getElementById('categoria').value = v.categoria ?? 'Compacto';
+            document.getElementById('categoria').value =
+                ({ Economico: 'Compacto', Intermediario: 'Medio', SUV: 'SuvCompacto', Utilitario: 'PicapeCompacta' })[v.categoria]
+                ?? v.categoria ?? 'Compacto';
             document.getElementById('cambio').value = v.cambio ?? 'Manual';
             document.getElementById('motorizacao').value = v.motorizacao ?? 'Combustao';
             document.getElementById('lugares').value = v.lugares ?? 5;

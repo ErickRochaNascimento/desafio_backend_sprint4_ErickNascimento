@@ -36,6 +36,18 @@ public static class RecomendacaoPontuacao
         return true;
     }
 
+    // Categorias antigas do banco equivalem às novas em selo,
+    // pontuação e exibição: Economico é Compacto, Intermediario é
+    // Medio, SUV é SuvCompacto e Utilitario é PicapeCompacta.
+    public static string NormalizarCategoria(string? categoria) => categoria switch
+    {
+        "Economico" => "Compacto",
+        "Intermediario" => "Medio",
+        "SUV" => "SuvCompacto",
+        "Utilitario" => "PicapeCompacta",
+        _ => categoria ?? ""
+    };
+
     // Categorias desejadas: a escolhida no formulário manda; sem ela,
     // o uso define o conjunto (cidade: Subcompacto/Compacto; viagem:
     // Medio, Grande ou qualquer SUV; carga: Picape/PicapeCompacta).
@@ -78,7 +90,7 @@ public static class RecomendacaoPontuacao
                 "câmbio");
         var categoriasDesejadas = CategoriasDesejadas(c);
         if (categoriasDesejadas is not null)
-            Selo(categoriasDesejadas.Contains(v.Categoria), "categoria");
+            Selo(categoriasDesejadas.Contains(NormalizarCategoria(v.Categoria)), "categoria");
         if (!string.IsNullOrWhiteSpace(c.Motorizacao))
             Selo(string.Equals(v.Motorizacao, c.Motorizacao, StringComparison.OrdinalIgnoreCase),
                 "motorização");
@@ -114,7 +126,7 @@ public static class RecomendacaoPontuacao
         var categoriasDesejadas = CategoriasDesejadas(c);
         if (categoriasDesejadas is not null)
         {
-            if (categoriasDesejadas.Contains(v.Categoria))
+            if (categoriasDesejadas.Contains(NormalizarCategoria(v.Categoria)))
             { pontos += 15; motivos.Add($"categoria {RotuloCategoria(v.Categoria)} adequada ao uso"); }
             else motivos.Add($"categoria {RotuloCategoria(v.Categoria)}");
         }

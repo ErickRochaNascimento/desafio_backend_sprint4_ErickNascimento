@@ -265,7 +265,7 @@ public class IaService : IIaService
                     Marca = x.Veiculo.Marca,
                     Modelo = x.Veiculo.Modelo,
                     Ano = x.Veiculo.Ano,
-                    Categoria = x.Veiculo.Categoria.ToString(),
+                    Categoria = RecomendacaoPontuacao.NormalizarCategoria(x.Veiculo.Categoria.ToString()),
                     Lugares = x.Veiculo.Lugares,
                     Cambio = x.Veiculo.Cambio.ToString(),
                     Motorizacao = x.Veiculo.Motorizacao.ToString(),
@@ -286,7 +286,7 @@ public class IaService : IIaService
             .Take(3)
             .ToList();
         var quantosAtendem = recomendados.Count(v => v.CriteriosNaoAtendidos.Count == 0);
-        var aproximado = recomendados.Count > 0 && quantosAtendem < recomendados.Count;
+        var aproximado = recomendados.Count > 0 && quantosAtendem == 0;
 
         // Aviso explícito quando algum critério não foi atendido por
         // todos os cards (inclusive quando só parte atende).
@@ -304,12 +304,8 @@ public class IaService : IIaService
                 ? $"Não há veículo {RecomendacaoPontuacao.RotuloMotorizacao(motorizacaoPedida).ToLowerInvariant()} " +
                   $"de {RecomendacaoPontuacao.Plural(criterios.Lugares, "lugar", "lugares")} disponível no período; " +
                   "mostrando os mais próximos."
-                : quantosAtendem == 0
-                    ? "Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos " +
-                      $"(não atendem: {string.Join(", ", criteriosFaltantes)})."
-                    : $"Só {quantosAtendem} de {RecomendacaoPontuacao.Plural(recomendados.Count, "veículo mostrado atende", "veículos mostrados atendem")} " +
-                      "a todos os critérios; os demais são os mais próximos " +
-                      $"(não atendem: {string.Join(", ", criteriosFaltantes)}). Confira o selo de cada card.";
+                : "Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos " +
+                  $"(não atendem: {string.Join(", ", criteriosFaltantes)}).";
             // Ordem compreensível: quem atende vem antes mesmo com
             // nota menor que quem não atende.
             var maiorNotaAtende = recomendados

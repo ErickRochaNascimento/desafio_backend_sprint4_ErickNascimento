@@ -110,11 +110,11 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label small">Data de início *</label>
-                            <input type="date" id="recDataInicio" class="form-control" onchange="periodoRecomendacaoMudou()" onblur="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataInicio" class="form-control" onblur="periodoRecomendacaoMudou()">
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Devolução prevista *</label>
-                            <input type="date" id="recDataDevolucao" class="form-control" onchange="periodoRecomendacaoMudou()" onblur="periodoRecomendacaoMudou()">
+                            <input type="date" id="recDataDevolucao" class="form-control" onblur="periodoRecomendacaoMudou()">
                         </div>
                     </div>
                     <fieldset id="recPreferencias" disabled>
@@ -142,23 +142,9 @@
                         </div>
                         <div class="col-12 col-md-4">
                             <label class="form-label small">Categoria</label>
-                            <select id="recCategoria" class="form-select">
-                                <option value="">Sem preferência</option>
-                                <option value="Subcompacto">Subcompacto</option>
-                                <option value="Compacto">Compacto</option>
-                                <option value="Medio">Médio</option>
-                                <option value="Grande">Grande</option>
-                                <option value="ExtraGrande">Extra Grande</option>
-                                <option value="SuvCompacto">SUV Compacto</option>
-                                <option value="SuvGrande">SUV Grande</option>
-                                <option value="SuvCompacto4x4">SUV Compacto 4x4</option>
-                                <option value="SuvGrande4x4">SUV Grande 4x4</option>
-                                <option value="ForaDeEstrada">Fora de Estrada</option>
-                                <option value="Minivan">Minivan</option>
-                                <option value="Esportivo">Esportivo</option>
-                                <option value="PicapeCompacta">Picape Compacta</option>
-                                <option value="Picape">Picape</option>
-                            </select>
+                            <input type="text" id="recCategoria" class="form-control" list="recCategorias"
+                                   placeholder="Pesquise a categoria" autocomplete="off">
+                            <datalist id="recCategorias"></datalist>
                         </div>
                         <div class="col-12 col-md-4">
                             <label class="form-label small">Motorização</label>
@@ -206,11 +192,11 @@
                 document.getElementById('manutencao').textContent = resumo.emManutencao ?? 0;
 
                 if (hoje.data) {
-                    const dataObj = new Date(hoje.data);
-                    dataObj.setMinutes(dataObj.getMinutes() + dataObj.getTimezoneOffset());
-                    document.getElementById('dataHoje').textContent = dataObj.toLocaleDateString('pt-BR');
+                    const [ano, mes, dia] = String(hoje.data).slice(0, 10).split('-');
+                    document.getElementById('dataHoje').textContent = `${dia}/${mes}/${ano}`;
                 } else {
-                    document.getElementById('dataHoje').textContent = new Date().toLocaleDateString('pt-BR');
+                    document.getElementById('dataHoje').textContent =
+                        new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
                 }
 
                 document.getElementById('alugadosHoje').textContent = hoje.alugadosHoje ?? 0;
@@ -249,9 +235,9 @@
         function mensagemPeriodoRecomendacao(inicio, fim) {
             if (!inicio || !fim)
                 return 'Informe o período (data de início e devolução prevista) para liberar as preferências.';
-            const hoje = new Date();
-            hoje.setMinutes(hoje.getMinutes() - hoje.getTimezoneOffset());
-            if (inicio < hoje.toISOString().slice(0, 10))
+            const hoje = new Intl.DateTimeFormat('en-CA',
+                { timeZone: 'America/Bahia' }).format(new Date());
+            if (inicio < hoje)
                 return 'Período no passado: a data de início já passou. Informe um período a partir de hoje.';
             if (fim <= inicio)
                 return 'Período invertido: a devolução prevista deve ser posterior à data de início. Confira as duas datas.';
@@ -273,19 +259,38 @@
             const fim = document.getElementById('recDataDevolucao').value;
             const mensagem = mensagemPeriodoRecomendacao(inicio, fim);
             const valido = atualizarPreferenciasRecomendacao();
-            if (inicio) {
-                const min = new Date(inicio + 'T12:00:00');
-                min.setDate(min.getDate() + 1);
-                document.getElementById('recDataDevolucao').min = min.toISOString().slice(0, 10);
-            }
             // Período inválido limpa os resultados anteriores: nada de
             // recomendação velha embaixo da mensagem de erro. A validação
-            // roda no onchange/onblur, nunca no oninput: validar a cada
-            // tecla reiniciava dia e mês ao digitar o ano.
+            // roda só no onblur e nunca reescreve os campos nem mexe no
+            // atributo min: validar ou ajustar o campo durante a
+            // digitação reiniciava dia e mês ao digitar o ano.
             document.getElementById('recResultado').innerHTML = valido ? ''
                 : `<span class="text-muted">${mensagem}</span>`;
         }
         periodoRecomendacaoMudou();
+
+        // Categoria como pesquisa: digitar mostra as categorias
+        // cadastradas que combinam; só vale categoria da lista ou vazio.
+        const CATEGORIAS_RECOMENDACAO = {
+            'Subcompacto': 'Subcompacto', 'Compacto': 'Compacto',
+            'Médio': 'Medio', 'Grande': 'Grande', 'Extra Grande': 'ExtraGrande',
+            'SUV Compacto': 'SuvCompacto', 'SUV Grande': 'SuvGrande',
+            'SUV Compacto 4x4': 'SuvCompacto4x4', 'SUV Grande 4x4': 'SuvGrande4x4',
+            'Fora de Estrada': 'ForaDeEstrada', 'Minivan': 'Minivan',
+            'Esportivo': 'Esportivo', 'Picape Compacta': 'PicapeCompacta',
+            'Picape': 'Picape'
+        };
+        document.getElementById('recCategorias').innerHTML =
+            Object.keys(CATEGORIAS_RECOMENDACAO)
+                .map(nome => `<option value="${nome}"></option>`).join('');
+        function categoriaRecomendacao() {
+            const texto = document.getElementById('recCategoria').value.trim();
+            if (!texto) return null;
+            const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            const nome = Object.keys(CATEGORIAS_RECOMENDACAO)
+                .find(n => semAcento(n) === semAcento(texto));
+            return nome ? CATEGORIAS_RECOMENDACAO[nome] : undefined;
+        }
 
         async function recomendarIa() {
             const resultado = document.getElementById('recResultado');
@@ -297,13 +302,18 @@
                 document.getElementById(!inicio ? 'recDataInicio' : 'recDataDevolucao').focus();
                 return;
             }
+            if (categoriaRecomendacao() === undefined) {
+                resultado.innerHTML = '<span class="text-danger">Categoria inválida: escolha uma das categorias sugeridas ou deixe o campo vazio.</span>';
+                document.getElementById('recCategoria').focus();
+                return;
+            }
             resultado.innerHTML = '<span class="text-muted">Buscando veículos...</span>';
             document.getElementById('btnRecomendar').disabled = true;
             const body = {
                 lugares: parseInt(document.getElementById('recLugares').value) || 5,
                 cambio: document.getElementById('recCambio').value || null,
                 motorizacao: document.getElementById('recMotorizacao').value || null,
-                categoria: document.getElementById('recCategoria').value || null,
+                categoria: categoriaRecomendacao(),
                 uso: document.getElementById('recUso').value || null,
                 orcamentoDiaria: parseFloat(document.getElementById('recOrcamento').value) || 0,
                 dataInicio: document.getElementById('recDataInicio').value || null,
@@ -323,7 +333,7 @@
                 }
                 const data = await res.json();
                 const rotulos = { Subcompacto:'Subcompacto', Compacto:'Compacto', Medio:'Médio', Grande:'Grande', ExtraGrande:'Extra Grande', SuvCompacto:'SUV Compacto', SuvGrande:'SUV Grande', SuvCompacto4x4:'SUV Compacto 4x4', SuvGrande4x4:'SUV Grande 4x4', ForaDeEstrada:'Fora de Estrada', Minivan:'Minivan', Esportivo:'Esportivo', PicapeCompacta:'Picape Compacta', Picape:'Picape', Economico:'Compacto', Intermediario:'Médio', Utilitario:'Picape Compacta', SUV:'SUV Compacto', Automatico: 'Automático', Manual: 'Manual',
-                    Combustao: 'Combustão', Hibrido: 'Híbrido', Eletrico: 'Elétrico', SUV: 'SUV' };
+                    Combustao: 'Combustão', Hibrido: 'Híbrido', Eletrico: 'Elétrico' };
                 const nomeCriterio = c => {
                     const base = String(c || '').split(':')[0].trim();
                     return base ? base.charAt(0).toUpperCase() + base.slice(1) : base;

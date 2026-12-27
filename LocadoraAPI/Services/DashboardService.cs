@@ -31,30 +31,39 @@ public class DashboardService : IDashboardService
 
     public async Task<DashboardHojeDto> ObterResumoHojeAsync()
     {
-        var hoje = DateTime.UtcNow.Date;
+        // "Hoje" no fuso America/Bahia, não no relógio do servidor:
+        // os limites do dia local convertidos para UTC, como os
+        // registros são gravados.
+        var fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Bahia");
+        var agoraLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, fuso);
+        var hoje = agoraLocal.Date;
         var amanha = hoje.AddDays(1);
+        var hojeUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(hoje, DateTimeKind.Unspecified), fuso);
+        var amanhaUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(amanha, DateTimeKind.Unspecified), fuso);
 
         var locacoes = await _context.Locacoes
-            .Where(l => l.CriadoEm >= hoje && l.CriadoEm < amanha
-                     || l.DataDevolucaoReal >= hoje && l.DataDevolucaoReal < amanha)
+            .Where(l => l.CriadoEm >= hojeUtc && l.CriadoEm < amanhaUtc
+                     || l.DataDevolucaoReal >= hojeUtc && l.DataDevolucaoReal < amanhaUtc)
             .ToListAsync();
 
         return new DashboardHojeDto
         {
             Data = hoje,
             AlugadosHoje = locacoes.Count(l =>
-                                l.CriadoEm >= hoje && l.CriadoEm < amanha
+                                l.CriadoEm >= hojeUtc && l.CriadoEm < amanhaUtc
                                 && l.Status == StatusLocacao.EmAndamento),
             DevolvidosHoje = locacoes.Count(l =>
-                                l.DataDevolucaoReal >= hoje
-                                && l.DataDevolucaoReal < amanha
+                                l.DataDevolucaoReal >= hojeUtc
+                                && l.DataDevolucaoReal < amanhaUtc
                                 && l.Status == StatusLocacao.Concluida),
             ManutencaoHoje = locacoes.Count(l =>
-                                l.DataDevolucaoReal >= hoje
-                                && l.DataDevolucaoReal < amanha
+                                l.DataDevolucaoReal >= hojeUtc
+                                && l.DataDevolucaoReal < amanhaUtc
                                 && l.Status == StatusLocacao.Manutencao),
             CanceladosHoje = locacoes.Count(l =>
-                                l.CriadoEm >= hoje && l.CriadoEm < amanha
+                                l.CriadoEm >= hojeUtc && l.CriadoEm < amanhaUtc
                                 && l.Status == StatusLocacao.Cancelada)
         };
     }
