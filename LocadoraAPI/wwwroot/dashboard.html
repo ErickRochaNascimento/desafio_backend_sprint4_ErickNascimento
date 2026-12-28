@@ -106,7 +106,7 @@
             <div class="col-12">
                 <div class="card card-stat p-3 h-100" id="recomendacao">
                     <h5 class="fw-bold">Recomendação de veículo (IA)</h5>
-                    <p class="small text-muted mb-2">Para avaliar qualidade e custo-benefício: primeiro defina o período para ver só os veículos disponíveis nele; depois escolha lugares, câmbio, uso, categoria, motorização e orçamento da diária. O sistema mostra a nota de 0 a 100 de cada veículo, com os selos de critérios atendidos e não atendidos.</p>
+                    <p class="small text-muted mb-2">Para avaliar qualidade e custo-benefício: primeiro defina o período para ver só os veículos disponíveis nele; depois escolha lugares, câmbio, uso, categoria, motorização e orçamento da diária. O sistema mostra a nota de 0 a 100 de cada veículo, com os selos de critérios atendidos e não atendidos, e a IA define a ordem dos cards com uma justificativa curta.</p>
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label small">Data de início *</label>
@@ -344,7 +344,7 @@
                 document.getElementById('recCategoria').focus();
                 return;
             }
-            resultado.innerHTML = '<span class="text-muted">Buscando veículos...</span>';
+            resultado.innerHTML = '<span class="text-muted">Buscando veículos e consultando a IA...</span>';
             document.getElementById('btnRecomendar').disabled = true;
             const body = {
                 lugares: parseInt(document.getElementById('recLugares').value) || 5,
@@ -394,10 +394,20 @@
                         ? '<div class="alert alert-warning py-2">Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos.</div>'
                         : '');
                 const ordem = (data.veiculos || []).length > 1
-                    ? '<div class="small text-muted mb-2">Ordem dos cards: quem atende a todos os critérios vem primeiro; dentro de cada grupo, a maior nota primeiro.</div>'
+                    ? (data.iaDisponivel
+                        ? '<div class="small text-muted mb-2">Ordem dos cards definida pela IA a partir dos critérios, das notas e dos selos calculados pelo sistema.</div>'
+                        : '<div class="small text-muted mb-2">Ordem dos cards: quem atende a todos os critérios vem primeiro; dentro de cada grupo, a maior nota primeiro.</div>')
+                    : '';
+                // Justificativa curta da ordem, sem repetir os cards.
+                // No fallback ela é só o aviso discreto da ordem
+                // determinística.
+                const justificativa = data.justificativa
+                    ? (data.iaDisponivel
+                        ? `<div class="alert alert-info py-2"><strong>Por que esta ordem (IA):</strong> ${escaparHtml(data.justificativa)}</div>`
+                        : `<div class="small text-muted mb-2">${escaparHtml(data.justificativa)}</div>`)
                     : '';
                 resultado.innerHTML =
-                    `${aviso}${ordem}${cards}` +
+                    `${aviso}${ordem}${cards}${justificativa}` +
                     `<small class="text-muted">A locação só é criada com a sua confirmação.</small>`;
             } catch (e) {
                 resultado.innerHTML = '<span class="text-danger">Recomendação indisponível no momento.</span>';

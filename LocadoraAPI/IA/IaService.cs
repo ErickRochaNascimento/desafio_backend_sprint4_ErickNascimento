@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using LocadoraAPI.Data;
 using LocadoraAPI.Models.Enums;
 using LocadoraAPI.Services;
@@ -13,8 +14,9 @@ public interface IIaService
 }
 
 /// <summary>
-/// Serviço único de IA do SGL (Sprint 08): assistente com RAG e
-/// recomendação de veículo. Regras de governança:
+/// Serviço único de IA do SGL (Sprint 08): assistente com recuperação
+/// estruturada e recomendação de veículo reordenada pelo modelo a
+/// partir dos candidatos pontuados pelo código. Regras de governança:
 /// a IA nunca cria, conclui ou cancela locação; CPF, e-mail e endereço
 /// nunca são enviados ao modelo; sem chave ou com falha do provedor,
 /// cada recurso responde com texto determinístico (fallback), sem erro 500.
@@ -312,33 +314,61 @@ public class IaService : IIaService
                 : "Nenhum veículo disponível atende a todos os critérios; mostrando os mais próximos " +
                   $"(não atendem: {string.Join(", ", criteriosFaltantes)}).";
         }
-        // Ordem compreensível: quem atende a todos os critérios vem
-        // antes de quem não atende, mesmo com nota menor; dentro de
-        // cada grupo, a ordem é pela nota. Quando isso inverte a
-        // nota na tela, o aviso explica, mesmo havendo quem atenda.
-        // Inverte a nota na tela quando algum card que atende, vindo
-        // antes, tem nota menor que um card posterior que não atende
-        // (ex.: 77 e 62 atendendo antes de 67 que não atende).
+        // Reordenação pela IA: o código filtra os disponíveis no
+        // período, pontua de 0 a 100 e monta os selos; os candidatos
+        // pontuados (sem placa e sem nenhum dado pessoal) vão ao
+        // Gemini, que decide a ordem final dos cards e escreve a
+        // justificativa curta dessa ordem. Nota e selos continuam
+        // sendo do código: o modelo só reordena veículos da lista
+        // enviada, sem inventar veículo, preço ou critério.
+        var justificativa = string.Empty;
+        ResultadoModelo? resultadoModelo = null;
+        var iaReordenou = false;
+        if (recomendados.Count > 1)
+        {
+            resultadoModelo = await _provedor.GerarTextoAsync(
+                MontarPromptReordenacao(criterios, recomendados));
+            if (resultadoModelo is not null
+                && TentarAplicarOrdemModelo(resultadoModelo.Texto, criterios, recomendados,
+                    disponiveis.Select(v => (v.Marca, v.Modelo)).ToList(),
+                    out var reordenados, out var justificativaModelo))
+            {
+                recomendados = reordenados;
+                justificativa = justificativaModelo;
+                iaReordenou = true;
+            }
+            else
+            {
+                // Resposta inválida, fora da lista ou falha do
+                // provedor: mantém a ordem determinística (quem
+                // atende a todos os critérios primeiro e, dentro de
+                // cada grupo, a maior nota primeiro), com aviso
+                // discreto na tela, sem erro para o funcionário.
+                justificativa = "Ordem definida pela pontuação dos critérios.";
+            }
+        }
+
+        // No fallback, a ordem prioriza quem atende a todos os
+        // critérios, mesmo com nota menor; quando isso inverte a
+        // nota na tela, o aviso explica. Com a ordem definida pela
+        // IA, quem explica a ordem é a justificativa do modelo.
         var inverteNota = recomendados
             .Select((v, i) => (v, i))
             .Any(x => x.v.CriteriosNaoAtendidos.Count == 0
                 && recomendados.Skip(x.i + 1).Any(depois =>
                     depois.CriteriosNaoAtendidos.Count > 0
                     && depois.Pontuacao > x.v.Pontuacao));
-        if (inverteNota)
+        if (!iaReordenou && inverteNota)
             aviso = (aviso is null ? string.Empty : aviso + " ") +
                      "A ordem prioriza quem atende a todos os critérios: " +
                      "por isso um veículo que atende aparece antes de outro " +
                      "com nota maior que não atende a tudo. Dentro de cada " +
                      "grupo, a ordem é pela nota.";
 
-        // Sem texto de justificativa depois dos cards (decisão do
-        // autor em 26/12/2026): aviso, dados e selos já dizem tudo,
-        // sem repetir. Por isso não há chamada ao modelo aqui.
         var resposta = new RecomendacaoIaResponseDto
         {
-            Justificativa = string.Empty,
-            IaDisponivel = false,
+            Justificativa = justificativa,
+            IaDisponivel = iaReordenou,
             Modelo = _provedor.Modelo,
             Aproximado = aproximado,
             Aviso = aviso,
@@ -350,11 +380,170 @@ public class IaService : IIaService
             $"lugares={criterios.Lugares}; cambio={criterios.Cambio}; motorizacao={criterios.Motorizacao}; categoria={criterios.Categoria}; " +
             $"uso={criterios.Uso}; orcamento={criterios.OrcamentoDiaria:0.00}; " +
             $"periodo={inicioPeriodo:yyyy-MM-dd} a {fimPeriodo:yyyy-MM-dd}",
-            aviso ?? "Recomendação exibida nos cards, sem texto de justificativa.",
+            string.Join(" ", new[] { aviso, justificativa }
+                .Where(t => !string.IsNullOrWhiteSpace(t))) is { Length: > 0 } textoAuditoria
+                ? textoAuditoria
+                : "Recomendação exibida nos cards.",
             string.Join("; ", recomendados.Select(v => $"Veículo #{v.VeiculoId} placa {v.Placa} {v.Pontuacao} pontos")),
-            cronometro.ElapsedMilliseconds, null);
+            cronometro.ElapsedMilliseconds, resultadoModelo);
 
         return resposta;
+    }
+
+    // Prompt da reordenação: só critérios e dados dos veículos
+    // candidatos (sem placa e sem CPF, e-mail ou endereço). O
+    // modelo responde somente JSON com a ordem dos ids enviados e
+    // a justificativa curta, para o código validar antes de usar.
+    private static string MontarPromptReordenacao(
+        CriteriosRecomendacao criterios, List<VeiculoRecomendadoDto> candidatos)
+    {
+        var linhas = candidatos.Select(v =>
+            $"- id {v.VeiculoId}: {v.Marca} {v.Modelo} {v.Ano}, " +
+            $"categoria {RecomendacaoPontuacao.RotuloCategoria(v.Categoria)}, " +
+            $"{RecomendacaoPontuacao.Plural(v.Lugares, "lugar", "lugares")}, " +
+            $"câmbio {RecomendacaoPontuacao.RotuloCambio(v.Cambio)}, " +
+            $"motorização {RecomendacaoPontuacao.RotuloMotorizacao(v.Motorizacao)}, " +
+            $"diária {RecomendacaoPontuacao.Moeda(v.ValorDiaria)}, " +
+            (v.Motorizacao == "Eletrico"
+                ? "veículo elétrico, "
+                : $"consumo {RecomendacaoPontuacao.Numero(v.ConsumoKmLitro)} km/l, ") +
+            $"nota {v.Pontuacao}/100, " +
+            $"atende: {(v.CriteriosAtendidos.Count == 0 ? "nenhum critério" : string.Join(", ", v.CriteriosAtendidos))}; " +
+            $"não atende: {(v.CriteriosNaoAtendidos.Count == 0 ? "nenhum critério" : string.Join(", ", v.CriteriosNaoAtendidos))}");
+        return
+            "Você é o assistente de recomendação de uma locadora de veículos (SGL). " +
+            "O sistema já filtrou os veículos disponíveis no período, calculou a nota de " +
+            "0 a 100 de cada um e marcou os critérios atendidos e não atendidos. " +
+            "Sua tarefa é decidir a ordem final dos cards para o funcionário apresentar " +
+            "ao cliente, ponderando os critérios pedidos, a nota, os selos, o preço da " +
+            "diária, o consumo, o ano e a adequação ao uso. Quem atende a todos os " +
+            "critérios tende a vir primeiro, mas você pode ponderar custo-benefício. " +
+            "Use SOMENTE os veículos da lista abaixo: não invente veículo, preço, " +
+            "critério nem dado que não esteja na lista, e não altere nota nem selos. " +
+            "Responda SOMENTE com JSON válido, sem markdown, neste formato: " +
+            "{\"ordem\":[id1,id2,id3],\"justificativa\":\"texto\"}. " +
+            "A ordem deve conter cada id da lista exatamente uma vez. " +
+            "A justificativa tem no máximo duas frases curtas, em português brasileiro, " +
+            "explicando por que o primeiro ficou na frente e o que os demais perdem, " +
+            "sem repetir os dados dos cards e sem citar preços.\n\n" +
+            $"Critérios pedidos: {RecomendacaoPontuacao.Plural(criterios.Lugares, "lugar", "lugares")}" +
+            (string.IsNullOrWhiteSpace(criterios.Cambio) ? string.Empty
+                : $", câmbio {RecomendacaoPontuacao.RotuloCambio(criterios.Cambio)}") +
+            (string.IsNullOrWhiteSpace(criterios.Categoria) ? string.Empty
+                : $", categoria {RecomendacaoPontuacao.RotuloCategoria(criterios.Categoria)}") +
+            (string.IsNullOrWhiteSpace(criterios.Uso) ? string.Empty
+                : $", uso {criterios.Uso}") +
+            (string.IsNullOrWhiteSpace(criterios.Motorizacao) ? string.Empty
+                : $", motorização {RecomendacaoPontuacao.RotuloMotorizacao(criterios.Motorizacao)}") +
+            (criterios.OrcamentoDiaria > 0
+                ? $", orçamento da diária de {RecomendacaoPontuacao.Moeda(criterios.OrcamentoDiaria)}"
+                : ", orçamento da diária sem limite") +
+            ".\n\nVeículos candidatos pontuados:\n" +
+            string.Join("\n", linhas);
+    }
+
+    // Validação da ordem devolvida pelo modelo: JSON com cada id
+    // enviado exatamente uma vez e justificativa curta, sem preço,
+    // sem número fora dos dados e sem veículo fora da lista.
+    // Qualquer desvio retorna false e o chamador usa o fallback
+    // determinístico.
+    private bool TentarAplicarOrdemModelo(string texto,
+        CriteriosRecomendacao criterios, List<VeiculoRecomendadoDto> candidatos,
+        List<(string Marca, string Modelo)> frotaDisponivel,
+        out List<VeiculoRecomendadoDto> reordenados, out string justificativa)
+    {
+        reordenados = candidatos;
+        justificativa = string.Empty;
+        try
+        {
+            var limpo = texto.Trim()
+                .Replace("```json", string.Empty)
+                .Replace("```", string.Empty)
+                .Trim();
+            var inicio = limpo.IndexOf('{');
+            var fim = limpo.LastIndexOf('}');
+            if (inicio < 0 || fim <= inicio) return false;
+            using var doc = JsonDocument.Parse(limpo[inicio..(fim + 1)]);
+            var raiz = doc.RootElement;
+            if (!raiz.TryGetProperty("ordem", out var ordemEl)
+                || ordemEl.ValueKind != JsonValueKind.Array
+                || !raiz.TryGetProperty("justificativa", out var justificativaEl)
+                || justificativaEl.ValueKind != JsonValueKind.String)
+                return false;
+
+            var ids = new List<int>();
+            foreach (var item in ordemEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Number
+                    || !item.TryGetInt32(out var id))
+                    return false;
+                ids.Add(id);
+            }
+            var idsCandidatos = candidatos.Select(v => v.VeiculoId).ToHashSet();
+            if (ids.Count != candidatos.Count
+                || ids.Distinct().Count() != ids.Count
+                || !ids.All(idsCandidatos.Contains))
+                return false;
+
+            var textoJustificativa = Redigir(LimparRespostaModelo(
+                justificativaEl.GetString() ?? string.Empty))
+                .Replace("\n", " ").Trim();
+            if (textoJustificativa.Length is < 20 or > 500
+                || textoJustificativa.Contains("R$"))
+                return false;
+
+            // Nenhum número fora dos dados enviados: nota, ano,
+            // lugares e quantidade de candidatos são os únicos
+            // números que a justificativa pode citar.
+            var numerosPermitidos = new HashSet<string> { "0", "100" };
+            foreach (var v in candidatos)
+            {
+                numerosPermitidos.Add(v.Pontuacao.ToString());
+                numerosPermitidos.Add(v.Ano.ToString());
+                numerosPermitidos.Add(v.Lugares.ToString());
+            }
+            numerosPermitidos.Add(candidatos.Count.ToString());
+            numerosPermitidos.Add(criterios.Lugares.ToString());
+            foreach (System.Text.RegularExpressions.Match numero in
+                     System.Text.RegularExpressions.Regex.Matches(
+                         textoJustificativa, @"\d+(?:[.,]\d+)?"))
+            {
+                if (!numerosPermitidos.Contains(numero.Value))
+                    return false;
+            }
+
+            // Nenhum veículo fora da lista: marca ou modelo da frota
+            // disponível que não seja candidato não pode aparecer.
+            var marcasCandidatas = candidatos
+                .Select(v => v.Marca.ToLowerInvariant()).ToHashSet();
+            var modelosCandidatos = candidatos
+                .Select(v => v.Modelo.ToLowerInvariant()).ToHashSet();
+            var justificativaMinuscula = textoJustificativa.ToLowerInvariant();
+            foreach (var (marca, modelo) in frotaDisponivel)
+            {
+                if (!marcasCandidatas.Contains(marca.ToLowerInvariant())
+                    && marca.Length >= 3
+                    && justificativaMinuscula.Contains(marca.ToLowerInvariant()))
+                    return false;
+                if (!modelosCandidatos.Contains(modelo.ToLowerInvariant())
+                    && modelo.Length >= 3
+                    && justificativaMinuscula.Contains(modelo.ToLowerInvariant()))
+                    return false;
+            }
+
+            var porId = candidatos.ToDictionary(v => v.VeiculoId);
+            reordenados = ids.Select(id => porId[id]).ToList();
+            justificativa = textoJustificativa;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Resposta de reordenação da recomendação inválida; usando ordem determinística.");
+            reordenados = candidatos;
+            justificativa = string.Empty;
+            return false;
+        }
     }
 
     // Filtro pós-geração: remove vazamento de instrução interna,
