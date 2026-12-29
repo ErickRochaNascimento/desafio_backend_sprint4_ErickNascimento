@@ -3,6 +3,8 @@
 Aplicação web completa para gerenciamento de uma locadora de veículos, com API REST em ASP.NET Core 8, banco de dados SQL Server e interface web responsiva servidos pelo mesmo servidor.
 
 > **Contexto:** Ford Enter — Desafio Backend Sprint 4 (Implantação e Documentação de Sistemas), evoluído no Desafio Sprint 08 com recursos de IA (Google Gemini)
+>
+> **Aplicação publicada:** https://sgl.runasp.net/ (MonsterASP.NET)
 
 ## Sobre
 
@@ -15,8 +17,11 @@ O SGL (Sistema de Gestão de Locação) permite o controle de veículos (frota),
 - Consulta e atualização de dados de clientes a partir das locações
 - Gerenciamento de usuários e funcionários, restrito ao administrador
 - Dashboard com totais da frota e atividades do dia (locações, devoluções e cancelamentos)
-- Assistente interno com IA (RAG sobre os dados reais da frota e das locações, com fontes)
-- Recomendação de veículo por lugares, câmbio, motorização (híbrido, elétrico ou combustão), categoria, uso e orçamento da diária
+- Assistente interno com IA por recuperação estruturada sobre os dados reais da frota, dos clientes, dos funcionários e das locações, com fontes; pelo chat, a única escrita é o cadastro de veículo, com resumo e confirmação
+- Recomendação de veículo com IA: o código filtra os disponíveis no período e pontua de 0 a 100 (lugares, câmbio, categoria/uso, diária, consumo, motorização e ano) e o Gemini reordena os candidatos e justifica a ordem, com validação da resposta e fallback para a ordem por pontuação
+- Motorização do veículo (combustão, híbrido ou elétrico) no cadastro, na tabela, no chat e na recomendação
+- Locação com início futuro nasce Pendente e vira Em andamento na data de início, com filtro Pendentes na tela de Locações
+- Ordenação nas telas de Veículos (padrão: criado recentemente) e Locações (padrão: locação mais recente), além de busca por categoria em Veículos
 - Registro de auditoria das interações de IA na tabela `InteracoesIA`
 - Autenticação JWT com hash seguro de senhas (BCrypt)
 - Documentação interativa da API com Swagger
@@ -31,6 +36,7 @@ O SGL (Sistema de Gestão de Locação) permite o controle de veículos (frota),
 - Swagger / Swashbuckle.AspNetCore 6.9.0
 - HTML5 + Bootstrap 5.3 + JavaScript (Fetch API)
 - Google Gemini API (ferramentas do Google, modelo `gemini-3.5-flash-lite`)
+- Hospedagem MonsterASP.NET, com deploy a partir do GitHub (Pull latest e Build & publish no painel)
 - Git / GitHub
 
 | Pacote NuGet | Versão | Finalidade |
@@ -97,26 +103,41 @@ da recomendação, DTOs e o modelo de log `InteracaoIA`.
 
 Recursos:
 
-1. **Assistente interno com RAG** — chat em popup na lateral direita
-   (ícone no canto inferior direito, em todas as telas) que responde em
-   linguagem natural a partir dos dados reais (clientes, veículos,
-   locações, devoluções de hoje, vencidas), citando as fontes, com
-   contexto das últimas 10 perguntas guardado na sessão. Quem busca o
-   fato é o código; o modelo apenas redige. Pelo chat também dá para
-   cadastrar um veículo: coleta guiada, resumo e confirmação na tela
-   antes de gravar.
-2. **Recomendação de veículo** — filtro e pontuação determinísticos em
-   código (nota de 0 a 100; lugares, câmbio, motorização, categoria, uso, diária e
-   consumo), só com veículos disponíveis; se nenhum atender a todos os
-   critérios, mostra os mais próximos. O modelo apenas justifica o
-   top 3. O botão "Usar este veículo" abre a nova locação com o
-   veículo pré-selecionado.
+1. **Assistente interno** — chat em popup que responde em linguagem
+   natural a partir dos dados reais (clientes, veículos, funcionários,
+   locações, devoluções e vencidas), citando as fontes e usando o
+   contexto da conversa. A recuperação é estruturada: o código busca os
+   fatos no banco e monta um contexto enxuto, sem embeddings nem busca
+   vetorial, e o modelo redige a resposta. Pelo chat, a única escrita é
+   o cadastro de veículo, em uma mensagem só ou passo a passo, sempre
+   com resumo e confirmação antes de gravar; cadastro de cliente ou
+   funcionário e criação, conclusão ou cancelamento de locação pelo
+   chat são recusados e orientados para as telas próprias.
+2. **Recomendação de veículo com IA** — primeiro o período, depois as
+   preferências (lugares, câmbio, categoria, uso, motorização e
+   orçamento da diária). O código filtra somente os veículos disponíveis
+   no período inteiro, pontua cada candidato de 0 a 100 (lugares,
+   câmbio, categoria/uso, diária, consumo, motorização e ano) e monta
+   os selos de critério atendido ou não atendido. Com mais de um
+   candidato, os pontuados vão ao Gemini sem placa e sem dado pessoal, e
+   o modelo decide a ordem final e escreve a justificativa curta exibida
+   em "Por que esta ordem (IA)". A resposta é validada (somente os
+   veículos enviados, cada um uma vez, sem preço nem número fora dos
+   dados); se o modelo falhar ou inventar veículo, vale a ordem
+   determinística por pontuação, com aviso discreto na tela. Se nenhum
+   veículo atender a todos os critérios, são mostrados os mais próximos,
+   nomeando o critério não atendido. O botão "Usar este veículo" abre a
+   nova locação com o veículo pré-selecionado.
 
 Governança: a IA nunca cria, conclui ou cancela locação sozinha; CPF,
-e-mail e endereço nunca são enviados ao modelo; toda interação fica
-registrada em `InteracoesIA` (usuário, tipo, pergunta, resposta, fontes,
-duração e tokens). Sem chave configurada ou com falha do provedor, os
-recursos respondem com texto determinístico de fallback, sem quebrar o sistema.
+e-mail, endereço e telefone nunca são enviados ao modelo, e dado pessoal
+digitado no chat não identifica pessoa e é redigido do prompt, da
+resposta e da auditoria. Toda interação do chat e da recomendação fica
+registrada em `InteracoesIA` (usuário, tipo, pergunta ou critérios,
+resposta, fontes, modelo, duração e tokens de entrada e saída quando o
+provedor retorna). Sem chave configurada ou com falha do provedor, a
+recomendação mantém a ordem por pontuação e o chat responde com texto
+determinístico de fallback, sem quebrar o sistema.
 
 ### Configurar a chave do Google Gemini
 
@@ -148,7 +169,7 @@ script equivalente `docs/sql/20261214-campos-veiculo-e-interacoes-ia.sql`
 câmbio, motorização, diária e consumo dos veículos na tela de Veículos para a
 recomendação funcionar bem.
 
-Testes da pontuação da recomendação:
+Testes automatizados da pontuação da recomendação (`tests/RecomendacaoTests`, verificações de filtro de lugares, orçamento e motorização, pontuação por uso, nota de 0 a 100, selos por critério e formatação em português brasileiro):
 
 ```bash
 dotnet run --project tests/RecomendacaoTests
@@ -221,8 +242,8 @@ Todas as rotas (exceto `/auth/login`) exigem o token JWT no cabeçalho:
 
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
-| POST | `/ia/chat` | Assistente interno com RAG sobre os dados reais | Autenticado |
-| POST | `/ia/recomendar` | Recomendação de veículo (top 3 pontuado + justificativa) | Autenticado |
+| POST | `/ia/chat` | Assistente interno sobre os dados reais, com fontes | Autenticado |
+| POST | `/ia/recomendar` | Recomendação de veículo (pontuação do código, ordem e justificativa da IA) | Autenticado |
 
 ## Estrutura
 
@@ -237,7 +258,7 @@ desafio_backend_sprint4_ErickNascimento/
 
 ## Aprendizados / Contexto acadêmico
 
-Projeto desenvolvido no programa Ford Enter, na Sprint 4 de Backend (Implantação e Documentação de Sistemas), e evoluído no Desafio Sprint 08 do curso de IA com assistente e recomendação usando as ferramentas do Google (Gemini). Foram praticados: construção de API REST com ASP.NET Core, Entity Framework Core com Migrations, autenticação JWT com níveis de acesso, hash de senhas com BCrypt, documentação de API com Swagger, integração com modelo de linguagem, RAG sobre dados estruturados, fallback determinístico e governança/LGPD no uso de IA.
+Projeto desenvolvido no programa Ford Enter, na Sprint 4 de Backend (Implantação e Documentação de Sistemas), e evoluído no Desafio Sprint 08 do curso de IA com assistente e recomendação usando as ferramentas do Google (Gemini). Foram praticados: construção de API REST com ASP.NET Core, Entity Framework Core com Migrations, autenticação JWT com níveis de acesso, hash de senhas com BCrypt, documentação de API com Swagger, integração com modelo de linguagem, recuperação estruturada sobre dados do banco, recomendação com reordenação e justificativa do modelo validadas em código, fallback determinístico e governança/LGPD no uso de IA.
 
 ## Autor
 
